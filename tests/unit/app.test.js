@@ -1,0 +1,293 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+// Smoke tests: load the real app bundle entry in a DOM and check the first screen.
+const listeners = []
+async function loadApp(url) {
+  // Every load adds document listeners. Drop those of the previous test.
+  for (const [target, args] of listeners.splice(0)) target.removeEventListener(...args)
+  jsdom.reconfigure({ url })
+  localStorage.clear()
+  document.body.innerHTML =
+    '<div class="datehub" id="app"></div><dialog class="datehub" id="modal"></dialog><div id="toast" role="status"></div>'
+  // Vendor libraries that public/index.html normally inlines.
+  vi.stubGlobal('lucide', { createIcons: vi.fn() })
+  vi.stubGlobal('markdownit', () => ({
+    disable() {
+      return this
+    },
+    renderer: { rules: {} },
+    render: text => text,
+  }))
+  vi.resetModules()
+  const spies = [document, window].map(target => {
+    const add = target.addEventListener.bind(target)
+    return vi.spyOn(target, 'addEventListener').mockImplementation((...args) => {
+      listeners.push([target, args])
+      add(...args)
+    })
+  })
+  await import('../../src/app.js')
+  spies.forEach(spy => spy.mockRestore())
+  return document.querySelector('#app')
+}
+
+beforeEach(() => {
+  // jsdom does not implement <dialog> methods.
+  HTMLDialogElement.prototype.showModal ??= function () {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close ??= function () {
+    this.open = false
+  }
+})
+
+describe('dates and comments', () => {
+  const row = (id, title, date, extra) => ({
+    id, title, date, s: date ? 1 : 0, place: '', coords: '', labels: '', desc: '', author: 'Owner', comments: [], ...extra,
+  })
+  const board = items => ({ name: 'Plans', next: 10, items, catalog: [] })
+  let app, receive, save
+
+  async function open(items, role = 'owner', displayName = 'Owner') {
+    save = vi.fn(async (before, after, rev) => ({ rev: rev + 1 }))
+    let accountChanged
+    vi.doMock('../../src/cloud.js', () => ({
+      observe: cb => { accountChanged = cb },
+      subscribe: async (_, next) => { receive = next },
+      save: (...args) => save(...args),
+      emulated: true, stop: vi.fn(), logout: vi.fn(), explain: e => e.message,
+    }))
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+    vi.stubGlobal('confirm', () => true)
+    vi.stubGlobal('scrollTo', vi.fn())
+    vi.stubGlobal('requestAnimationFrame', vi.fn())
+    app = await loadApp('http://localhost:5000/')
+    accountChanged({ uid: 'one', email: 'owner@example.com', displayName })
+    receive({ board: board(items), rev: 1, role })
+    app.querySelector('[data-key=dates]').click()
+  }
+  const click = key => app.querySelector(`[data-key="${key}"]`).click()
+  const toast = () => document.querySelector('#toast').textContent
+  const titles = () => [...app.querySelectorAll('.listTitle')].map(b => b.textContent)
+  function comment(text) {
+    const field = app.querySelector('[name=msg]')
+    field.value = text
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    app.querySelector('#comment').requestSubmit()
+  }
+
+  it('lists the latest date first, ideas last, without numbers or sort controls', async () => {
+    await open([row(4, 'Idea', ''), row(3, 'Old', '2025-01-01'), row(2, 'Later', '2027-05-01'), row(1, 'Soon', '2027-01-01')])
+    expect(titles()).toEqual(['Later', 'Soon', 'Old', 'Idea'])
+    expect(app.querySelector('#rows').textContent).not.toMatch(/#\d/)
+    expect(app.querySelector('select')).toBeNull()
+    click('open:2')
+    expect(app.querySelector('h2').textContent).toBe('Later')
+  })
+
+  it('shows a comment with its time before the save finishes', async () => {
+    await open([row(1, 'Picnic', '2027-01-01', { comments: [{ author: 'Sam', msg: 'Old one', date: '2026-01-02', reactions: {} }] })])
+    let finish
+    save = vi.fn(() => new Promise(resolve => { finish = resolve }))
+    click('open:1')
+    expect(app.querySelector('.thread').textContent).toContain('commented on Jan 2, 2026')
+    comment('First')
+    comment('Second')
+    expect(app.querySelector('.thread').textContent).toMatch(/commented on \w+ \d+, \d{4}, \d+:\d\d\s[AP]M[^]*First[^]*Second/)
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    finish({ rev: 2 })
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2))
+    const [before, after, rev] = save.mock.calls[1]
+    expect(rev).toBe(2)
+    expect(before.items[0].comments).toHaveLength(2)
+    expect(after.items[0].comments[2].at).toMatch(/^\d{4}-\d\d-\d\dT.*Z$/)
+    finish({ rev: 3 })
+  })
+
+  it('undoes failed comments and keeps their text', async () => {
+    await open([row(1, 'Picnic', '2027-01-01')])
+    save = vi.fn(async () => { throw Error('Offline') })
+    click('open:1')
+    comment('Bring cake')
+    comment('And tea')
+    await vi.waitFor(() => expect(app.querySelector('[name=msg]').value).toContain('tea'))
+    expect(app.querySelector('[name=msg]').value).toContain('Bring cake')
+    expect(app.querySelectorAll('.entry .prose')).toHaveLength(2) // the date and the empty preview
+    expect(save).toHaveBeenCalledOnce()
+    expect(toast()).toBe('Offline')
+  })
+
+  it('reopens the form when a new date is not saved', async () => {
+    await open([])
+    save = vi.fn(async () => { throw Error('Offline') })
+    click('new')
+    app.querySelector('[name=title]').value = 'Museum'
+    app.querySelector('[name=desc]').value = 'Book tickets'
+    app.querySelector('#editor').requestSubmit()
+    expect(app.querySelector('h2').textContent).toBe('Museum')
+    await vi.waitFor(() => expect(app.querySelector('#editor')).toBeTruthy())
+    expect(app.querySelector('[name=title]').value).toBe('Museum')
+    expect(app.querySelector('[name=desc]').value).toBe('Book tickets')
+    save = vi.fn(async () => ({ rev: 2 }))
+    app.querySelector('#editor').requestSubmit()
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
+    expect(save.mock.calls[0][1].items).toHaveLength(1)
+    click('dates')
+    expect(titles()).toEqual(['Museum'])
+  })
+
+  it('saves a form over unrelated changes but not over changes to the same date', async () => {
+    const one = row(1, 'Picnic', '2027-01-01'), two = row(2, 'Movie', '2027-02-01')
+    await open([one, two])
+    click('open:1')
+    click('edit')
+    receive({ board: board([one, { ...two, title: 'Concert' }]), rev: 2, role: 'owner' })
+    app.querySelector('[name=title]').value = 'Lunch'
+    app.querySelector('#editor').requestSubmit()
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
+    expect(save.mock.calls[0][1].items.map(t => t.title)).toEqual(['Lunch', 'Concert'])
+    expect(save.mock.calls[0][2]).toBe(2)
+    await vi.waitFor(() => { click('edit'); expect(app.querySelector('#editor')).toBeTruthy() })
+    receive({ board: board([{ ...one, title: 'Dinner' }, two]), rev: 4, role: 'owner' })
+    app.querySelector('#editor').requestSubmit()
+    expect(toast()).toContain('Another editor changed this date')
+    expect(save).toHaveBeenCalledOnce()
+  })
+
+  it('lets authors and the owner delete comments', async () => {
+    const said = (author, msg) => ({ author, msg, date: '2026-01-02', reactions: {} })
+    const items = [row(1, 'Picnic', '2027-01-01', {
+      comments: [said('Sam', 'One'), said('Alex', 'Two')],
+      history: [{ by: 'Sam', message: 'edited', day: '2026-01-02', after: 0 }, { by: 'Sam', message: 'moved', day: '2026-01-02', after: 2 }],
+    })]
+    await open(items, 'editor', 'Alex')
+    click('open:1')
+    expect(app.querySelector('[data-key="uncomment:0"]')).toBeNull()
+    expect(app.querySelector('[data-key="uncomment:1"]')).toBeTruthy()
+    await open(items, 'viewer', 'Alex')
+    click('open:1')
+    expect(app.querySelector('[data-key^=uncomment]')).toBeNull()
+    await open(items)
+    click('open:1')
+    click('uncomment:0')
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
+    const saved = save.mock.calls[0][1].items[0]
+    expect(saved.comments.map(c => c.msg)).toEqual(['Two'])
+    expect(saved.history.map(h => h.after)).toEqual([0, 1])
+  })
+})
+
+describe('sign-in', () => {
+  async function start(emulated) {
+    const login = vi.fn(async () => {})
+    let accountChanged
+    vi.doMock('../../src/cloud.js', () => ({
+      observe: cb => { accountChanged = cb }, subscribe: async () => {}, emulated, login, stop: vi.fn(), explain: e => e.message,
+    }))
+    const app = await loadApp('http://localhost:5000/')
+    accountChanged(null)
+    return { app, login, accountChanged }
+  }
+
+  it('waits for the Google button on a hosted site', async () => {
+    const { app, login } = await start(false)
+    expect(app.querySelector('[data-key=login]')).toBeTruthy()
+    expect(login).not.toHaveBeenCalled()
+  })
+
+  it('skips the sign-in screen locally until the account signs out', async () => {
+    const { app, login, accountChanged } = await start(true)
+    expect(login).toHaveBeenCalledOnce()
+    expect(app.querySelector('[data-key=login]')).toBeNull()
+    accountChanged({ uid: 'one', email: 'test@example.com' })
+    accountChanged(null)
+    expect(app.querySelector('[data-key=login]')).toBeTruthy()
+    expect(login).toHaveBeenCalledOnce()
+  })
+})
+
+describe('personal dashboard', () => {
+  it('opens only through Google and follows the current role', async () => {
+    let accountChanged, receive, fail, updateSharing
+    const login = vi.fn()
+    const invite = vi.fn()
+    const changeAccess = vi.fn()
+    const unwatch = vi.fn()
+    vi.doMock('../../src/cloud.js', () => ({
+      invite, changeAccess,
+      watchSharing: cb => { updateSharing = cb; return unwatch },
+      observe: cb => { accountChanged = cb },
+      subscribe: async (_, next, error) => { receive = next; fail = error },
+      emulated: false, login, stop: vi.fn(), explain: () => 'Access denied.',
+    }))
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+    const app = await loadApp('http://localhost:5000/')
+    accountChanged(null)
+    expect(app.textContent).toContain('Sign in with Google')
+    expect(app.querySelector('form')).toBeNull()
+    app.querySelector('[data-key=login]').click()
+    expect(login).toHaveBeenCalledOnce()
+    accountChanged({ uid: 'one', email: 'owner@example.com', displayName: 'Owner' })
+    const data = { board: { name: 'Our weekends', next: 1, items: [], catalog: [] }, rev: 1 }
+    receive({ ...data, role: 'owner' })
+    expect(app.textContent).toContain('Our weekends')
+    expect(app.querySelector('[data-key=settings]')).toBeTruthy()
+    app.querySelector('[data-key=share]').click()
+    const modal = document.querySelector('#modal')
+    expect(modal.querySelector('input[readonly]').value).toBe('http://localhost:5000/')
+    updateSharing([])
+    const form = modal.querySelector('form')
+    form.elements.email.value = 'Friend@example.com'
+    form.requestSubmit()
+    await vi.waitFor(() => expect(modal.textContent).toContain('Invitation saved'))
+    expect(invite).toHaveBeenCalledWith('friend@example.com', 'viewer')
+    const pending = { email: 'friend@example.com', role: 'viewer', kind: 'invitations', id: 'friend@example.com' }
+    updateSharing([pending])
+    expect(modal.textContent).toContain('Invitation pending')
+    const select = modal.querySelector('#sharedPeople select')
+    select.value = 'editor'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    await vi.waitFor(() => expect(modal.textContent).toContain('Role updated'))
+    expect(changeAccess).toHaveBeenCalledWith(pending, 'editor')
+    const member = { ...pending, id: 'two', kind: 'members', role: 'editor' }
+    updateSharing([member])
+    vi.stubGlobal('confirm', () => true)
+    modal.querySelector('[data-key=removeAccess]').click()
+    await vi.waitFor(() => expect(modal.textContent).toContain('Access removed'))
+    expect(changeAccess).toHaveBeenCalledWith(member, null)
+    modal.close()
+    modal.dispatchEvent(new Event('close'))
+    expect(unwatch).toHaveBeenCalledOnce()
+    receive({ ...data, role: 'editor' })
+    expect(app.querySelector('[data-key=share]')).toBeNull()
+    expect(app.querySelector('[data-key=settings]')).toBeNull()
+    expect(app.querySelector('[data-key=new]')).toBeTruthy()
+    const date = {
+      id: 1, title: 'Picnic', s: 1, date: '2026-01-01', place: '', coords: '', labels: '', desc: '', author: 'Owner',
+      reactions: { '👍': ['Owner'] }, comments: [],
+    }
+    const editing = ['[data-key=edit]', '[data-key=done]', '[data-key="pick:origin"]', '#comment', '.reactions .active']
+    receive({ board: { ...data.board, next: 2, items: [date] }, rev: 2, role: 'editor' })
+    const openDate = () => {
+      app.querySelector('[data-key=dates]').click()
+      app.querySelector('[data-key="open:1"]').click()
+    }
+    openDate()
+    for (const s of editing) expect(app.querySelector(s), s).toBeTruthy()
+    expect(app.querySelector('[data-key="react:origin:1"]').disabled).toBe(false)
+    receive({ board: { ...data.board, next: 2, items: [date] }, rev: 2, role: 'viewer' })
+    expect(app.querySelector('[data-key=new]')).toBeNull()
+    openDate()
+    for (const s of editing) expect(app.querySelector(s), s).toBeNull()
+    const reaction = app.querySelector('[data-key="react:origin:1"]')
+    expect(reaction.disabled).toBe(true)
+    expect(reaction.getAttribute('aria-pressed')).toBe('true')
+    expect(app.querySelector('[data-key=logout]')).toBeTruthy()
+    fail({ code: 'permission-denied' })
+    expect(app.textContent).not.toContain('Our weekends')
+    expect(app.textContent).toContain('Switch Google account')
+    accountChanged(null)
+    expect(app.textContent).toContain('Sign in with Google')
+  })
+})

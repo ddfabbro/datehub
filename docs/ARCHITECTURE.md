@@ -1,0 +1,68 @@
+# Architecture
+
+## Single dashboard
+
+The app uses persistent Firebase Google sign-in and watches Auth changes across tabs.
+The dashboard lives at `planners/main`.
+Whoever hosts the app configures one verified Gmail address in the private rules configuration.
+Only that Google account can create a missing root, and only with its own Firebase
+Auth UID as `ownerUid`. The owner binding cannot be updated or deleted by clients.
+The unrendered rules template denies every claim. The emulators run a copy that pins
+`test@example.com`.
+Only the owner can initialize `content/meta`, rename the planner, issue invitations,
+change roles and remove members. Share lists both pending invitations and active members
+while the dialog is open. The copied URL is the origin with no token.
+
+The owner writes `invitations/{lowercaseEmail}` with a role of editor or viewer.
+On a denied initial read the app tries to accept the signed-in user's invitation.
+Rules require a verified Google identity matching the address. One transaction creates
+`members/{uid}` with the address and exact invited role and deletes the invitation.
+Neither operation is permitted alone for the recipient. Access is then by UID.
+Members can read their own membership. Only the owner can list people or invitations.
+Removing a member also clears any pending invitation for that address.
+Editors can write dates and update the revision, next ID and label catalog. Readers
+can access the full dashboard, so restricting the backup button does not prevent copying.
+Display names label contributions but never authorize access. Membership changes are observed independently of revisions.
+
+`npm start` and the rules tests render the same rules template with that test owner.
+Use Java 25 or newer.
+
+## Security rules
+
+The app runs only on the domains listed at build time (`DATEHUB_DOMAINS`, or the
+project's default Firebase domains). Loopback hosts (`localhost`, `127.0.0.1`,
+`[::1]`) always use the demo emulators. Other domains are rejected. Firestore independently enforces access even outside the browser.
+
+Under `planners/main`, `content/meta` stores the name, catalog, next ID and revision.
+Each date has a document at `content/{id}`. The client compares revisions in a
+transaction before writing changes. The app shows a change before it is saved, saves in
+order, and undoes it if the save fails. No other planner ID is permitted.
+
+All other paths, and all anonymous users, are denied.
+
+Compare the published rules before release and run `npm run test:rules` after
+any changes to cloud access or rules.
+
+## Using another backend
+
+Firebase is the only supported backend. `src/cloud.js` is the only module that talks to
+it, so another backend means replacing that file and keeping its exports:
+
+| Export | Purpose |
+| --- | --- |
+| `observe`, `login`, `logout` | Report the signed-in account, sign in and sign out |
+| `subscribe`, `stop` | Deliver the planner and the account's role, live, until stopped |
+| `save`, `restore`, `validateImport` | Save changes against a revision, and import a backup |
+| `invite`, `changeAccess`, `watchSharing` | Manage invitations and members, for the owner |
+| `explain`, `emulated` | Turn errors into messages, and tell whether this is a local setup |
+
+The browser is not trusted. A new backend must enforce everything in `firestore.rules`
+on its own side, with tests like those in `tests/rules/`.
+
+## Limits
+
+- Each date must stay under 900,000 JSON bytes (Firestore's document limit is 1 MiB).
+- Imports and bulk changes write at most 450 dates per save (Firestore's transaction limit is 500 writes).
+- Dashboard names are at most 36 characters; date titles at most 120.
+- Saves use an optimistic revision number (`meta.rev`). If another editor saved first, the app undoes your change, shows theirs and keeps what you typed.
+- Saving requires a connection.

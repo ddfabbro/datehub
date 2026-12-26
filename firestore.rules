@@ -1,0 +1,92 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Single-dashboard access. Trusted setup pins a single verified Google identity.
+    match /planners/main {
+      function googleUser() {
+        return request.auth != null
+          && request.auth.token.firebase.sign_in_provider == 'google.com'
+          && request.auth.token.email_verified == true;
+      }
+      function owner() {
+        return get(/databases/$(database)/documents/planners/main).data.ownerUid == request.auth.uid;
+      }
+      function allowed(writeAccess) {
+        return googleUser() && (owner() ||
+          get(/databases/$(database)/documents/planners/main/members/$(request.auth.uid)).data.role
+            in (writeAccess ? ['editor'] : ['editor', 'viewer']));
+      }
+      function email() {
+        return request.auth.token.email.lower();
+      }
+      function initialOwner() {
+        return googleUser() && !exists(/databases/$(database)/documents/planners/main)
+          && (false /* configured owner */);
+      }
+      allow get: if initialOwner() || allowed(false);
+      allow create: if initialOwner()
+        && request.resource.data.keys().hasOnly(['ownerUid'])
+        && request.resource.data.ownerUid == request.auth.uid;
+      function invitation() {
+        return /databases/$(database)/documents/planners/main/invitations/$(email());
+      }
+      function validRole() {
+        return request.resource.data.role in ['editor','viewer'];
+      }
+      match /invitations/{address} {
+        function accepting() {
+          let member = /databases/$(database)/documents/planners/main/members/$(request.auth.uid);
+          return address == email() && !exists(member)
+            && getAfter(member).data.role == resource.data.role
+            && getAfter(member).data.email == address;
+        }
+        allow get: if googleUser() && (address == email() || owner());
+        allow list: if googleUser() && owner();
+        allow create, update: if googleUser() && owner() && address != email()
+          && address == address.lower() && address.size() <= 254
+          && address.matches('^[^@ ]+@[^@ ]+$')
+          && request.resource.data.keys().hasOnly(['role']) && validRole();
+        allow delete: if googleUser() && (owner() || accepting());
+      }
+      match /members/{uid} {
+        allow get: if googleUser() && (uid == request.auth.uid || owner());
+        allow list: if googleUser() && owner();
+        // Accept exactly the invited role and consume the invitation in the same commit.
+        allow create: if googleUser() && uid == request.auth.uid && !owner()
+          && request.resource.data.keys().hasOnly(['role','email']) && validRole()
+          && request.resource.data.email == email()
+          && get(invitation()).data.role == request.resource.data.role
+          && !existsAfter(invitation());
+        allow update: if googleUser() && owner() && uid != request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])
+          && validRole();
+        allow delete: if googleUser() && owner() && uid != request.auth.uid;
+      }
+      match /content/{entry} {
+        function validDate(row) {
+          return row.id is int && row.id > 0 && entry == string(row.id)
+            && row.title is string && row.title.size() > 0 && row.title.size() <= 120
+            && row.s in [0,1,2] && row.date is string && row.place is string
+            && row.coords is string && row.labels is string
+            && row.desc is string && row.comments is list;
+        }
+        function validMetadata(row) {
+          return row.keys().hasOnly(['name','next','rev','catalog'])
+            && row.catalog is list && row.catalog.size() <= 1000
+            && row.name is string && row.name.size() > 0 && row.name.size() <= 36
+            && row.next is int && row.next > 0 && row.rev is int && row.rev > 0;
+        }
+        allow get, list: if allowed(false);
+        allow create: if allowed(true) && (entry == 'meta'
+          ? owner() && validMetadata(request.resource.data) && request.resource.data.rev == 1
+          : validDate(request.resource.data));
+        allow update: if allowed(true) && (entry == 'meta'
+          ? validMetadata(request.resource.data)
+            && request.resource.data.rev == resource.data.rev + 1
+            && (owner() || request.resource.data.name == resource.data.name)
+          : validDate(request.resource.data));
+        allow delete: if allowed(true) && entry != 'meta';
+      }
+    }
+  }
+}

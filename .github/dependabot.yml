@@ -1,0 +1,30 @@
+version: 2
+
+# Everything is pinned, so Dependabot is the only way versions move. The cooldown keeps
+# out releases younger than eight days. Policy: CONTRIBUTING.md#dependencies.
+
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 8
+    versioning-strategy: increase
+    open-pull-requests-limit: 10
+    groups:
+      firebase:
+        patterns: ['firebase', '@firebase/*', 'firebase-tools']
+      dev-tooling:
+        dependency-type: development
+        exclude-patterns: ['firebase-tools']
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 8
+    groups:
+      actions:
+        patterns: ['*']
