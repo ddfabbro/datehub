@@ -1,0 +1,46 @@
+{
+  "name": "datehub",
+  "private": true,
+  "version": "0.1.0",
+  "description": "A private, Google sign-in date planner with a calendar, activity graph and map, built on Firebase.",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": ">=24.22.3 <25",
+      "onFail": "error"
+    },
+    "packageManager": {
+      "name": "npm",
+      "version": ">=11.19.1 <12",
+      "onFail": "error"
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "npm run build && node scripts/prepare-auth.mjs --emulator && firebase --config firebase.emulator.json emulators:start --project demo-datehub --only auth,firestore,hosting",
+    "test": "vitest run --project unit",
+    "test:watch": "vitest --project unit",
+    "test:rules": "node scripts/prepare-auth.mjs --emulator && firebase --config firebase.emulator.json emulators:exec --project demo-datehub --only auth,firestore \"vitest run --project rules\"",
+    "test:all": "npm test && npm run test:rules",
+    "deps:check": "node scripts/check-deps.mjs",
+    "release:check": "node scripts/release-info.mjs --base origin/main"
+  },
+  "dependencies": {
+    "firebase": "13.5.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "firebase-tools": "16.0.1",
+    "jsdom": "31.3.0",
+    "vitest": "5.1.2"
+  },
+  "allowScripts": {
+    "@firebase/util@1.15.4": true,
+    "esbuild@0.28.2": true,
+    "protobufjs@7.6.6": true,
+    "fsevents": false,
+    "re2": false
+  }
+}

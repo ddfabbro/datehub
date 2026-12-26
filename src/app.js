@@ -1,0 +1,960 @@
+import { valid } from './backup.js'
+import * as cloud from './cloud.js'
+// Safari may ignore the viewport zoom limits. Keep single-finger scrolling available.
+document.addEventListener('gesturestart',event=>event.preventDefault(),{passive:false})
+document.addEventListener('touchmove',event=>{
+ if(event.touches.length>1)event.preventDefault()
+},{passive:false})
+const app=document.querySelector('#app'),modal=document.querySelector('#modal'),toast=document.querySelector('#toast')
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const icon=n=>`<i data-lucide="${n}" aria-hidden="true"></i>`
+const btn=(key,body,cls='',name='',attrs='')=>`<button type="button" data-key="${key}" class="${cls}" ${name?'title="'+esc(name)+'" aria-label="'+esc(name)+'"':''} ${attrs}>${body}</button>`
+const paint=()=>lucide.createIcons({attrs:{width:17,height:17}})
+let timer
+function say(s){toast.textContent=s;clearTimeout(timer);timer=setTimeout(()=>toast.textContent='',4200)}
+function popup(title,body){modal.innerHTML=`<div class="pickerTitle flex"><h3 id="popupTitle">${title}</h3>${btn('close',icon('x'),'','Close')}</div>${body}`;modal.setAttribute('aria-labelledby','popupTitle');modal.showModal();paint()}
+const pad=n=>String(n).padStart(2,'0'),key=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())
+const now=new Date(),today=key(now)
+const fmt=(d,options={month:'short',day:'numeric',year:'numeric'})=>d?new Date(d+'T12:00').toLocaleDateString('en-US',options):'No date yet'
+const states=['Backlog','Scheduled','Completed'],icons=['circle-dashed','calendar-days','circle-check'],colors=['#657b83','var(--statusInk)','var(--statusInk)']
+
+const store=localStorage
+let me='',map,rev=0,saving=0,session=0,account=null,role=''
+let viewOnly=true
+
+let page='home',back='home',month=new Date(now.getFullYear(),now.getMonth(),1),filter=-1,query='',selected,day='',picker=-1
+
+let board=null
+const current=()=>board.items.find(t=>t.id===selected)
+
+// Changes show at once and are saved in order. A failed save undoes itself and any later ones.
+let queue=Promise.resolve(),undone=0,reason,importing=false,slow
+function enqueue(task){
+ if(!saving++)slow=setTimeout(()=>{clearTimeout(timer);toast.textContent='Saving…'},1000)
+ return queue=queue.then(task).catch(e=>say(cloud.explain(e))).then(()=>{
+  if(--saving)return
+  clearTimeout(slow)
+  if(toast.textContent==='Saving…')toast.textContent=''
+  flush()
+ })
+}
+function change(fn,after=()=>{},undo=()=>{}){
+ if(viewOnly||importing)return
+ const before=board,start=session,round=undone
+ const draft=JSON.parse(JSON.stringify(board))
+ fn(draft,draft.items.find(t=>t.id===selected))
+ enqueue(async()=>{
+  if(start!==session)return
+  try{
+   if(round!==undone)throw reason
+   const saved=await cloud.save(before,draft,rev)
+   if(start===session)rev=saved.rev
+  }catch(e){
+   if(start!==session)return
+   if(round===undone){undone++;reason=e;board=before}
+   undo();render()
+   throw e
+  }
+ })
+ board=draft;modal.close();after();render()
+}
+window.addEventListener('beforeunload',e=>{if(saving)e.preventDefault()})
+const badge=(s,n)=>`<span class="badge b${n}">${esc(s)}</span>`
+const tags=t=>splitLabels(t).map(x=>badge(x,3)).join('')
+const heading=(s,cls='')=>`<div class="flex ${cls}"><h2>${s}</h2>${viewOnly?'':btn('new',icon('plus')+'New date','primary push')}</div>`
+function row(t){
+ return btn('open:'+t.id,`<span style="color:${colors[t.s]}">${icon(icons[t.s])}</span><span class="info"><span class="flex"><strong>${esc(t.title)}</strong>${tags(t)}</span><span class="meta">${rangeText(t)}${t.place?' · '+esc(t.place):''}</span></span>${badge(states[t.s],t.s)}<span class="meta wide">${icon('message-square')}${t.comments.length}</span>`,'ticket')
+}
+let dark=store['datehub.theme']==='dark'
+function applyTheme(){
+ document.documentElement.dataset.theme=dark?'dark':'light'
+}
+applyTheme()
+const linked={day:'',id:null,expanded:false,}
+const shortMonth=d=>d.toLocaleDateString('en-US',{month:'short'})
+const toDay=k=>new Date(k+'T12:00')
+function shiftDay(k,n){const d=toDay(k);d.setDate(d.getDate()+n);return key(d)}
+const weekOf=k=>shiftDay(k,-toDay(k).getDay())
+function upcoming(){return board.items.filter(t=>t.s===1&&finish(t)>=today).sort((a,b)=>a.date.localeCompare(b.date))[0]}
+function focused(){
+ return board.items.find(t=>t.id===linked.id)||(!linked.day?upcoming():null)
+}
+function activeDay(){
+ const t=focused()
+ return linked.day||(t?(t.date<=today?today:t.date):'')
+}
+function banner(){
+ const t=focused(),k=activeDay(),up=upcoming()
+ const reset=(linked.day||linked.id)&&up&&t!==up?btn('upnext',icon('undo-2')+'Up next','toNext'):''
+ if(!t&&(!k||viewOnly))return '<div class="box">'+btn('dates',icon('calendar-plus')+'No upcoming dates','ticket')+'</div>'
+ const stamp=k?'<span class="focusStamp"><b>'+shortMonth(toDay(k)).toUpperCase()+'</b>'+toDay(k).getDate()+'</span>':icon('circle-dashed')
+ const label=t?(t===up?(k===today?'Today':'Up next'):states[t.s]):'Plan a date'
+ const body=stamp+'<span class="focusText"><strong>'+esc(t?t.title:'No date planned')+'</strong><small>'+(t?rangeText(t)+(t.place?' · '+esc(t.place):''):fmt(k))+'</small></span><span class="focusBadge">'+label+'</span>'+icon(t?'chevron-right':'plus')
+ const more=k&&onDay(k).length>1?btn('day:'+k,'All '+onDay(k).length+' dates','toNext'):''
+ return '<div class="box focusRow">'+btn(t?'open:'+t.id:'new:'+k,body,'focusLink tone'+(t?.s||0))+more+reset+'</div>'
+}
+function dayStatus(list){
+ return list.some(t=>t.s===1)?list.some(t=>t.s===2)?'mixed':'planned':list.length?'done':'empty'
+}
+function dayName(k,list){
+ return fmt(k)+' · '+(list.length?list.map(t=>t.title+' ('+states[t.s]+')').join(', '):(viewOnly?'No date planned':'Plan a date'))
+}
+function calendar(){
+ const y=month.getFullYear(),m=month.getMonth(),n=new Date(y,m+1,0).getDate(),active=activeDay()
+ let cells='<span></span>'.repeat(month.getDay())
+ for(let d=1;d<=n;d++){
+ const k=key(new Date(y,m,d)),list=onDay(k)
+ const cls=[dayStatus(list),k===today?'today':'',k===active?'picked':'',list.some(t=>t.date<k)?'joinL':'',list.some(t=>finish(t)>k)?'joinR':''].join(' ')
+ cells+='<div class="dayCell '+cls+'">'+filterButton('day:'+k,d,k===active,'',dayName(k,list))+'</div>'
+ }
+ return `<div class="box cal"><div class="line">${icon('calendar-days')}<h3>${month.toLocaleDateString('en-US',{month:'long',year:'numeric'})}</h3>${btn('today','Today','act push')}${btn('prev',icon('chevron-left'),'','Previous month')}${btn('next',icon('chevron-right'),'','Next month')}</div><div class="days">${['Su','Mo','Tu','We','Th','Fr','Sa'].map(c=>'<small>'+c+'</small>').join('')}${cells}</div></div>`
+}
+// Fixed week anchors keep month headings still while date cells follow each year's weekdays.
+const monthHeadings=[0,5,9,13,18,22,26,31,35,39,44,48].map((week,m)=>
+ '<small style="grid-column:'+(week+1)+'">'+shortMonth(new Date(2000,m,1))+'</small>'
+).join('')
+let heatYear=now.getFullYear()
+function heat(){
+ const active=activeDay(),year=heatYear
+ const years=new Set([year,now.getFullYear()+1,now.getFullYear(),now.getFullYear()-1])
+ for(const t of board.items)if(t.s)for(let y=+t.date.slice(0,4);y<=+finish(t).slice(0,4);y++)years.add(y)
+ const start=new Date(year,0,1),endExclusive=new Date(year+1,0,1)
+ const d=toDay(weekOf(key(start)))
+ const weekdays=['','','Mon','','Wed','','Fri',''].map(x=>'<small>'+x+'</small>').join('')
+ let cells='',count=0
+ while(d<endExclusive){
+ for(let i=0;i<7;i++){
+ const k=key(d),inside=d>=start&&d<endExclusive,list=inside?onDay(k):[]
+ if(list.length)count++
+ cells+=list.length?btn('day:'+k,'',dayStatus(list)+(k===active?' picked':''),dayName(k,list)):'<i '+(inside?'':'style="visibility:hidden"')+'></i>'
+ d.setDate(d.getDate()+1)
+ }}
+ const choices=[...years].sort((a,b)=>b-a).map(y=>filterButton('year:'+y,String(y),y===year)).join('')
+ return '<div class="box activity"><div class="line"><h3>Date activity</h3><small class="push">'+count+(count===1?' day':' days')+' with dates</small></div><div class="activityBody"><div class="graphFrame"><div class="weekdays">'+weekdays+'</div><div class="graphScroll"><div class="heatMonths">'+monthHeadings+'</div><div class="heat">'+cells+'</div></div></div><div class="years" aria-label="Activity year">'+choices+'</div></div><div class="heatFoot flex wrap"><span class="legend push"><i class="dot"></i>No date <i class="dot planned"></i>Scheduled <i class="dot done"></i>Completed</span></div></div>'
+}
+// Only show complete month names at either edge of the scrolling weeks.
+let monthObserver
+function observeMonths(){
+ monthObserver?.disconnect()
+ const graph=$('.graphScroll')
+ if(!graph||!window.IntersectionObserver)return
+ monthObserver=new IntersectionObserver(entries=>{
+  for(const entry of entries){
+   entry.target.style.opacity=entry.intersectionRatio>=.97?'1':'0'
+  }
+ },{root:graph,threshold:[0,.97]})
+ graph.querySelectorAll('.heatMonths small').forEach(node=>monthObserver.observe(node))
+}
+function positionGraph(){
+ observeMonths()
+ const el=$('.graphScroll')
+ if(!el)return
+ const target=linked.day?.startsWith(String(heatYear))?toDay(linked.day):heatYear===now.getFullYear()?now:null
+ if(target)el.scrollLeft=target.getMonth()/12*el.scrollWidth-el.clientWidth/2
+ const active=$('.years [aria-pressed=true]')
+ if(active)active.parentElement.scrollTop=active.offsetTop-40
+}
+function dashboard(){
+ if(linked.id!==null){
+ const t=board.items.find(t=>t.id===linked.id)
+ if(!t||t.date>linked.day||finish(t)<linked.day){linked.id=null;linked.day=''}
+ }
+ if(linked.day&&!linked.id)linked.id=onDay(linked.day)[0]?.id??null
+ return `${heading(esc(board.name),'dashTitle')}<div id="focusRow" aria-live="polite">${banner()}</div><div class="cols linkedGrid ${linked.expanded?'expanded':''}"><div id="calSlot">${calendar()}</div>${places()}</div><div id="heatSlot">${heat()}</div>`
+}
+function updateLinked(){
+ $('#focusRow').innerHTML=banner()
+ $('#calSlot').innerHTML=calendar()
+ $('#heatSlot').innerHTML=heat()
+ paint();positionGraph()
+ map?.highlight?.(true)
+}
+function linkDate(k,t){
+ linked.day=k;linked.id=t?.id??null
+ if(k){
+ const d=toDay(k);month=new Date(d.getFullYear(),d.getMonth(),1)
+ heatYear=d.getFullYear()
+ }
+ updateLinked()
+}
+function chooseDay(k){
+ const dates=onDay(k)
+ linkDate(k,dates[0])
+ if(viewOnly&&!dates.length)return
+ if(dates.length!==1){
+ popup(fmt(k),'<div class="box">'+dates.map(row).join('')+'</div>'+(viewOnly?'':'<div class="form">'+btn('new:'+k,icon('plus')+'Plan a date','primary')+'</div>'))
+ }
+}
+function markerIcon(t){
+ const names=norm(t.labels)
+ return /food|dinner|lunch/.test(names)?'utensils':/coffee|café/.test(names)?'coffee':/outdoor|hike/.test(names)?'trees':/trip/.test(names)?'car':/art/.test(names)?'palette':'heart'
+}
+function drawPins(m,pins){
+ const markers=[]
+ for(const t of pins){
+ const b=document.createElement('button')
+ b.type='button';b.className='marker tone'+t.s;b.dataset.key='pin:'+t.id;b.title=t.title;b.setAttribute('aria-label',t.title)
+ const caption=document.createElement('span');caption.textContent=t.title
+ b.innerHTML=icon(markerIcon(t));b.append(caption);b.style.background='var(--tone)'
+ new maplibregl.Marker({element:b}).setLngLat(locationOf(t)).addTo(m)
+ markers.push({t,b})
+ }
+ m.highlight=pan=>{
+ const focus=focused()
+ for(const {t,b} of markers){
+ const active=t===focus
+ b.setAttribute('aria-pressed',String(active))
+ if(active&&pan){
+ const pos=locationOf(t),p=m.project(pos),el=m.getContainer()
+ if(p.x<95||p.x>el.clientWidth-95||p.y<60||p.y>el.clientHeight-62)m.easeTo({center:pos,duration:250})
+ }
+ }
+ }
+ m.highlight(false)
+}
+
+const listView={scroll:0}
+const norm=x=>x.toLowerCase().trim()
+const splitLabels=t=>[...new Set(t.labels.split(',').map(x=>x.trim()).filter(Boolean))]
+function clearList(){
+ query='';filter=-1;listView.scroll=0
+}
+function parseQuery(input){
+ const words=norm(input).match(/(?:[^\s"]+|"[^"]*"?)+/g)||[]
+ return words.map(word=>{
+ const clean=word.replaceAll('"','')
+ const match=clean.match(/^(is|status|author|label):(.+)$/)
+ return match?[match[1],match[2]]:['text',clean]
+ })
+}
+function matchesSearch(t,terms){
+ const author=norm(t.author||''),labels=splitLabels(t).map(norm)
+
+ const text=norm([t.title,t.place,t.labels,t.desc,author,states[t.s],t.date,t.end,rangeText(t)].join(' '))
+ return terms.every(([field,value])=>{
+ switch(field){
+ case 'is':case 'status':return norm(states[t.s])===value
+ case 'author':return author===value
+ case 'label':return labels.includes(value)
+ default:return text.includes(value)
+ }
+ })
+}
+// Latest first. Ideas without a date go last.
+function compareDates(a,b){
+ return Number(!a.date)-Number(!b.date)||b.date.localeCompare(a.date)||b.id-a.id
+}
+const listCount=n=>'<span class="count">'+n+'</span>'
+function filterButton(k,text,pressed,cls='',name='',attrs=''){
+ return btn(k,text,cls,name,'aria-pressed="'+pressed+'" '+attrs)
+}
+
+function issueRow(t){
+ const name=t.author,n=t.comments.length
+ return `<article class="listItem">
+ <span class="listState" style="color:${colors[t.s]}" role="img" aria-label="${states[t.s]}" title="${states[t.s]}">${icon(icons[t.s])}</span>
+ <div class="listBody"><div class="flex wrap">${btn('open:'+t.id,esc(t.title),'listTitle')}${tags(t)}</div>
+ <div class="meta">${name?'By '+esc(name)+' · ':''}${rangeText(t)}${t.place?' · '+icon('map-pin')+esc(t.place):''}</div></div>
+ ${name?'<span class="avatar wide '+(name===me?'':'other')+'" title="'+esc(name)+'" aria-hidden="true">'+esc(Array.from(name)[0])+'</span>':''}
+ <span class="flex commentsTotal" aria-label="${n} comments">${icon('message-square')}${n}</span></article>`
+}
+
+function results(){
+ const terms=parseQuery(query),base=board.items.filter(t=>matchesSearch(t,terms))
+ const list=base.filter(t=>filter===-1||filter===t.s).sort(compareDates)
+
+ const controls=[-1,1,0,2].map(i=>filterButton('filter:'+(i+1),icon(i===-1?'layers':icons[i])+(states[i]||'All')+listCount(i===-1?base.length:base.filter(t=>t.s===i).length),filter===i)).join('')
+ const total=list.length+' date'+(list.length===1?'':'s')
+ const empty='<div class="center">'+icon('search')+(board.items.length?'<strong>No matching dates</strong>'+btn('clearList','Clear search and filters','act'):'<strong>No dates yet</strong>'+(viewOnly?'':'Use New date to add your first idea.'))+'</div>'
+ return (
+ `<div class="box"><div class="statusBar" role="group" aria-label="Filter by status">${controls}<small class="push wide" aria-live="polite">${total}</small></div>${list.map(issueRow).join('')||empty}</div>`)
+}
+function dates(){
+ return heading('Dates')+`<div class="listTools"><label class="searchBox">${icon('search')}<input type="search" class="search" aria-label="Search dates" placeholder="Search dates…" value="${esc(query)}"></label></div><div id="rows">${results()}</div>`
+}
+function refreshList(){
+ const focus=document.activeElement?.dataset.key
+ $('#rows').innerHTML=results()
+
+ paint()
+ if(focus&&document.activeElement===document.body)Array.from($('#rows').querySelectorAll('button')).find(b=>b.dataset.key===focus)?.focus({preventScroll:true})
+}
+function listAction(k,n){
+ if(k==='filter')filter=+n-1
+ if(k==='clearList'){clearList();$('.search').value=''}
+ refreshList()
+}
+
+const emoji=['❤️','👍','😍','🎉','😂','👀','🙌','😮']
+const md=window.markdownit({html:false,breaks:true,linkify:true}).disable('image')
+md.validateLink=url=>/^https?:\/\//i.test(url)
+md.renderer.rules.link_open=(tokens,i,o,env,renderer)=>{
+ tokens[i].attrSet('target','_blank')
+ tokens[i].attrSet('rel','noopener noreferrer')
+ return renderer.renderToken(tokens,i,o)
+}
+const drafts=new Map()
+function record(t,message){
+ ;(t.history??=[]).push({by:me,day:key(new Date()),message,after:t.comments.length})
+}
+function recordEdit(t,a){
+ if(a.s!==t.s||t.date!==a.date||(t.end||'')!==a.end){
+ const when=rangeText(a)
+ record(t,a.s===0?'moved this to Backlog':a.s===2?'marked this completed for '+when:(t.s===1?'rescheduled this for ':'scheduled this for ')+when)
+ }
+ if(a.desc!==t.desc)record(t,'edited the description')
+ if(a.title!==t.title)record(t,'renamed this from “'+t.title+'”')
+ if(a.place!==t.place||a.coords!==t.coords)record(t,'updated the location')
+}
+function reactBar(post,index){
+ return `<div class="flex wrap reactions">${viewOnly?'':btn('pick:'+index,icon('smile-plus'),'','Add reaction')}${emoji.map((x,i)=>{
+ const names=post.reactions?.[x]||[],mine=names.includes(me)
+ return names.length?filterButton('react:'+index+':'+i,x+' '+names.length,mine,mine&&!viewOnly?'active':'',names.join(', '),viewOnly?'disabled':''):''
+ }).join('')}<div class="choices" id="choices${index}"></div></div>`
+}
+function face(name){
+ if(!name)return '<div class="avatar other" aria-hidden="true">'+icon('file-text')+'</div>'
+ return '<div class="avatar '+(name===me?'':'other')+'" aria-hidden="true">'+esc(Array.from(name)[0])+'</div>'
+}
+function postHTML(post,index){
+ const first=index==='origin',author=post.author,date=first?post.opened:post.at||post.date
+ return `<article class="entry ${first?'origin':''}">${face(author)}<div class="box">
+ <div class="posthead flex wrap"><strong>${esc(author||(first?'Description':'Guest'))}</strong><small>${date?(first?'opened on '+fmt(date):'commented on '+stampText(post)):first&&author?'opened this date':''}</small>${first&&author?'<span class="authorTag push">Author</span>':''}${!first&&canDelete(post)?btn('uncomment:'+index,icon('trash-2'),'push','Delete comment'):''}</div>
+ <div class="prose">${md.render(first?post.desc||'_No description yet._':post.msg)}</div>${reactBar(post,index)}</div></article>`
+}
+function detail(t){
+ const list=[postHTML(t,'origin')],events=new Map()
+ for(const h of t.history||[]){
+ if(!events.has(h.after))events.set(h.after,[])
+ events.get(h.after).push(h)
+ }
+ for(let j=0;j<=t.comments.length;j++){
+ if(j)list.push(postHTML(t.comments[j-1],j-1))
+ for(const h of events.get(j)||[])list.push(`<div class="event"><span>${icon('history')}</span><div><b>${esc(h.by)}</b> ${esc(h.message)} <small>· ${fmt(h.day)}</small></div></div>`)
+ }
+ const composer=viewOnly?'':`<div class="entry compose">${face(me)}<form id="comment" class="box">
+ <div class="flex writeTabs">${btn('write','Write','chosen')}${btn('preview','Preview')}<small class="push">${esc(me)}</small></div>
+ <textarea name="msg" maxlength="4000" rows="3" aria-label="Add a comment" placeholder="Add a comment…">${esc(drafts.get(t.id)||'')}</textarea><div id="preview" class="prose" hidden></div>
+ <div class="flex wrap bottom"><small>Markdown supported</small><button class="primary push" ${drafts.get(t.id)?.trim()?'':'disabled'}>Comment</button></div></form></div>`
+ const meta=(i,label,body)=>`<div class="fact">${icon(i)}<div><b>${label}</b>${body}</div></div>`
+ const side=`<aside>${meta('calendar-days','When',fmt(t.date)+(t.end?' – '+fmt(t.end)+'<br><small>'+duration(t.date,t.end)+'</small>':''))}${meta('map-pin','Location',esc(t.place||'Not set'))}</aside>`
+ const complete=t.s===1&&!viewOnly?'<div class="complete flex wrap">'+icon('circle-check')+'<strong>Scheduled</strong>'+btn('done',icon('check')+'Mark as completed','primary push')+'</div>':''
+ return `<div class="issue"><div class="flex">${btn(back,icon('arrow-left')+(back==='home'?'Home':'Dates'))}</div>
+ <div class="flex wrap issueTitle"><h2>${esc(t.title)}</h2>${viewOnly?'':btn('edit',icon('pencil')+'Edit','act')}</div>
+ <div class="flex wrap summary"><span class="badge b${t.s}">${icon(icons[t.s])}${states[t.s]}</span>${t.author?'<small>'+esc(t.author)+' opened '+(t.opened?'on '+fmt(t.opened):'this date')+'</small>':''}<small class="flex">${icon('message-square')}${t.comments.length} comment${t.comments.length===1?'':'s'}</small></div>
+ <div class="discussion"><div class="thread">${list.join('')}${composer}${complete}</div>${side}</div></div>`
+}
+// Older comments have a day but no time.
+const stampText=c=>c.at?new Date(c.at).toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'}):fmt(c.date)
+const canDelete=c=>!viewOnly&&(role==='owner'||c.author===me)
+const finish=t=>t.end||t.date
+const onDay=k=>board.items.filter(t=>t.s&&t.date<=k&&finish(t)>=k).sort(compareDates)
+function duration(a,b){
+ const nights=(Date.parse(b)-Date.parse(a))/86400000
+ return nights>0?(nights+1)+' days · '+nights+(nights===1?' night':' nights'):''
+}
+function rangeText(t){
+ if(!t.end)return fmt(t.date)
+ return fmt(t.date,t.date.slice(0,4)===t.end.slice(0,4)?{month:'short',day:'numeric'}:undefined)+' – '+fmt(t.end)+' · '+duration(t.date,t.end)
+}
+function editor(t){
+ return `<div class="sheet"><h2>${t.id?'Edit date':'New date'}</h2><form class="box form" id="editor">
+ <label>Name<input required maxlength="120" name="title" value="${esc(t.title)}" placeholder="What should we do?"></label>
+ <div class="statusGroup"><span id="statusLabel">Status</span><div role="group" aria-labelledby="statusLabel" class="segments">${states.map((s,i)=>`<button type="button" data-key="status:${i}" aria-pressed="${i===t.s}">${icon(icons[i])}${s}</button>`).join('')}</div></div>
+ <input type="hidden" name="s" value="${t.s}">
+ <div class="timing"><div class="flex"><label class="multi"><input id="multi" type="checkbox" ${t.end?'checked':''}>Multi-day</label><span class="push" id="duration" aria-live="polite"></span></div>
+ <div class="pairs"><div class="dateField"><span id="startLabel">Date</span><input type="hidden" name="date" value="${esc(t.date)}"><button type="button" id="dateButton" aria-haspopup="dialog" aria-labelledby="startLabel dateValue">${icon('calendar-days')}<span id="dateValue"></span>${icon('chevron-down')}</button></div>
+ <div class="dateField" id="endField"><span id="endLabel">End date</span><input type="hidden" name="end" value="${esc(t.end)}"><button type="button" id="endButton" aria-haspopup="dialog" aria-labelledby="endLabel endValue">${icon('calendar-days')}<span id="endValue"></span>${icon('chevron-down')}</button></div></div></div>
+ <div class="pairs"><label>Location<span class="decor">${icon('map-pin')}<input maxlength="160" name="place" value="${esc(t.place)}" placeholder="Our favorite lookout"></span></label>
+ <label>Coordinates (optional)<span class="decor">${icon('crosshair')}<input name="coords" maxlength="60" value="${esc(t.coords)}" placeholder="Latitude, longitude"></span></label></div>
+
+ <label>Description<textarea maxlength="8000" rows="4" name="desc" placeholder="Add plans, links, or notes…">${esc(t.desc)}</textarea></label>
+ <footer class="flex">${t.id?btn('delete','Delete','danger'):''}${btn(t.id?'detail':back,'Cancel','act push')}<button class="primary">${t.id?'Save changes':'Create date'}</button></footer></form></div>`
+}
+function scheduleFields(){
+ const f=$('#editor').elements,{date,end}=f,active=+f.s.value>0,multi=$('#multi').checked
+ document.querySelectorAll('#editor .segments button').forEach((b,i)=>b.setAttribute('aria-pressed',String(+f.s.value===i)))
+ $('.timing').hidden=!active
+ date.disabled=!active
+ end.disabled=!multi||!active
+ $('#endField').hidden=!multi
+ $('#startLabel').textContent=multi?'Start date':'Date'
+ for(const field of [date,end]){
+  const button=$('#'+field.name+'Button')
+  button.querySelector('span').textContent=field.value?fmt(field.value,{weekday:'short',month:'short',day:'numeric',year:'numeric'}):'Select date'
+  button.classList.toggle('blank',!field.value)
+ }
+ $('#duration').textContent=multi?duration(date.value,end.value):''
+}
+function setupEditor(){
+ scheduleFields()
+ $('#dateButton').onclick=()=>chooseDate('date')
+ $('#endButton').onclick=()=>chooseDate('end')
+}
+function chooseDate(target){
+ const {date,end,s}=$('#editor').elements
+ const multi=!end.disabled,completed=s.value==='2'
+ const max=completed?today:'9999-12-31'
+ const latestStart=multi?shiftDay(max,-1):max
+ let start=date.value<=latestStart?date.value:''
+ let last=multi&&start&&end.value>start&&end.value<=max?end.value:''
+ let part=target==='end'&&start?'end':'date'
+ const minimum=()=>part==='end'?shiftDay(start,1):'1000-01-01'
+ const limit=k=>k<minimum()?minimum():k>max?max:k
+ let cursor=limit((part==='end'?last:'')||start||today)
+ const dialog=document.createElement('dialog')
+ dialog.className='datehub datePicker'
+ dialog.setAttribute('aria-label',multi?'Choose date range':'Choose date')
+ document.body.append(dialog)
+ const action=(id,content,title,extra='')=>'<button type="button" data-action="'+id+'" aria-label="'+esc(title)+'" '+extra+'>'+content+'</button>'
+ const months=Array.from({length:12},(_,m)=>new Date(2020,m,1).toLocaleDateString('en-US',{month:'long'}))
+ const allowed=k=>k.length===10&&k>='1000-01-01'&&k<=max&&(part==='end'?k>start:k<=latestStart)
+ function renderPicker(focus){
+  const d=toDay(cursor),y=d.getFullYear(),m=d.getMonth()
+  const first=new Date(y,m,1),min=minimum()
+  const range=(field,label,k)=>action(field,'<small>'+label+'</small><strong>'+(k?fmt(k):'Select date')+'</strong>',label+(k?' '+fmt(k):''),'aria-pressed="'+(part===field)+'" '+(field==='end'&&!start?'disabled':''))
+  const choices=(arr,current)=>arr.map(([v,label])=>'<option value="'+v+'" '+(v===current?'selected':'')+'>'+label+'</option>').join('')
+  const years=[]
+  for(let n=Math.max(+min.slice(0,4),y-15);n<=Math.min(+max.slice(0,4),y+15);n++)years.push([n,n])
+  const monthSelect='<select aria-label="Month">'+choices(months.map((x,i)=>[i,x]).filter(([i])=>{const ym=y+'-'+pad(i+1);return ym>=min.slice(0,7)&&ym<=max.slice(0,7)}),m)+'</select>'
+  const yearSelect='<select aria-label="Year">'+choices(years,y)+'</select>'
+  const prev=action('prev',icon('chevron-left'),'Previous month',cursor.slice(0,7)===min.slice(0,7)?'disabled':'')
+  const next=action('next',icon('chevron-right'),'Next month',cursor.slice(0,7)===max.slice(0,7)?'disabled':'')
+  let cells=['Su','Mo','Tu','We','Th','Fr','Sa'].map(x=>'<small>'+x+'</small>').join('')
+  let tab=allowed(cursor)?cursor:''
+  for(let i=0;i<42;i++){
+   const cell=new Date(y,m,i+1-first.getDay())
+   if(cell.getFullYear()<1000||cell.getFullYear()>9999){cells+='<div></div>';continue}
+   const k=key(cell),outside=k.slice(0,7)!==cursor.slice(0,7)
+   const selected=k===start||k===last,between=last&&start<k&&k<last
+   const cls=[outside?'muted':'',between?'between':'',last&&k===start?'from':'',k===last?'until':''].join(' ')
+   if(!tab&&!outside&&allowed(k))tab=k
+   const attrs='aria-pressed="'+selected+'" tabindex="'+(k===tab?0:-1)+'" '+(allowed(k)?'':'disabled ')+(k===today?'aria-current="date"':'')
+   cells+='<div class="'+cls+'">'+action(k,toDay(k).getDate(),fmt(k,{weekday:'long',month:'long',day:'numeric',year:'numeric'}),attrs)+'</div>'
+  }
+  const note=multi?(duration(start,last)||(part==='end'?'Choose an end date':'Choose a start date')):completed?'Today or earlier':fmt(today,{weekday:'short',month:'short',day:'numeric'})
+  dialog.innerHTML='<div class="pickerTitle flex"><h3>'+(multi?'Choose dates':'Choose a date')+'</h3>'+action('close',icon('x'),'Cancel')+'</div>'+
+   (multi?'<div class="rangeFields">'+range('date','Start',start)+range('end','End',last)+'</div>':'')+
+   '<div class="monthNav flex">'+prev+monthSelect+yearSelect+next+'</div><div class="pickerDays">'+cells+'</div>'+
+   '<div class="pickerFoot flex">'+action('today','Today','Go to today',today<min?'disabled':'')+'<small aria-live="polite">'+note+'</small>'+(multi?action('apply','Apply','Apply dates',last?'':'disabled'):'')+'</div>'
+  paint()
+  if(focus) focusControl(focus)
+ }
+ function focusControl(which){
+  const el=dialog.querySelector('[data-action="'+which+'"]:enabled,select[aria-label="'+which+'"]')||dialog.querySelector('[tabindex="0"]')||dialog.querySelector('[data-action=next]:enabled')||dialog.querySelector('[data-action=prev]')
+  el.focus({preventScroll:true})
+ }
+ function move(y,m,focus){
+  const d=new Date(y,m,1)
+  if(d.getFullYear()<1000||d.getFullYear()>9999)return
+  d.setDate(Math.min(toDay(cursor).getDate(),new Date(y,m+1,0).getDate()))
+  cursor=limit(key(d));renderPicker(focus)
+ }
+ function apply(){
+  date.value=start
+  end.value=last
+  scheduleFields()
+  dialog.close()
+ }
+ dialog.onchange=e=>{
+  const field=e.target.getAttribute('aria-label'),d=toDay(cursor)
+  move(field==='Year'?+e.target.value:d.getFullYear(),field==='Month'?+e.target.value:d.getMonth(),field)
+ }
+ dialog.onclick=e=>{
+  if(e.target===dialog){
+   const r=dialog.getBoundingClientRect()
+   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close()
+   return
+  }
+  const a=e.target.closest('button')?.dataset.action
+  if(!a)return
+  const d=toDay(cursor)
+  if(a==='close')return dialog.close()
+  if(a==='prev'||a==='next')return move(d.getFullYear(),d.getMonth()+(a==='prev'?-1:1),a)
+  if(a==='today'){cursor=today;renderPicker('today');return}
+  if(a==='date'||a==='end'){part=a;cursor=limit((a==='date'?start:last)||start||today);renderPicker(a);return}
+  if(a==='apply'&&last)return apply()
+  if(!allowed(a))return
+  cursor=a
+  if(part==='date'){
+   start=a;last=''
+   if(!multi)return apply()
+   part='end';cursor=shiftDay(a,1)
+  }else last=a
+  renderPicker(cursor)
+ }
+ dialog.onkeydown=e=>{
+  const k=e.target.dataset.action
+  if(!k||!/^\d{4}-/.test(k))return
+  const step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7}[e.key]
+  if(!step)return
+  e.preventDefault()
+  const next=shiftDay(k,step)
+  if(allowed(next)){cursor=next;renderPicker(next)}
+ }
+ dialog.onclose=()=>dialog.remove()
+ renderPicker()
+ dialog.showModal()
+ focusControl(cursor)
+}
+
+
+function themeButton(){
+ return btn('theme',icon(dark?'sun':'moon'),'mode',dark?'Switch to light mode':'Switch to dark mode')
+}
+function header(inside){
+ const brand='<a href="./" class="brandLink flex" aria-label="Datehub · Dashboard"><span class="logo">'+icon('heart')+'</span><span class="brand">Datehub</span></a>'
+ const tabs=inside?'<nav class="flex">'+btn('home',icon('house')+'Home',page==='home'?'on':'')+btn('dates',icon('circle-dot')+'Dates',page!=='home'?'on':'')+'</nav>':''
+ const profile=inside?'<div class="menuWrap">'+btn('menu','<span class="adminIcon">'+icon('settings')+'</span>'+icon('chevron-down'),'menuTrigger','Dashboard menu','aria-controls="menu" aria-expanded="false"')+'<div id="menu" class="box" hidden>'+(role==='owner'?btn('share',icon('users')+'Share')+btn('settings',icon('sliders-horizontal')+'Manage'):'')+btn('logout',icon('log-out')+'Sign out','','Sign out '+account.email)+'</div></div>':''
+ const actions=themeButton()+profile
+ return '<header><div class="topNav flex">'+brand+tabs+'<div class="push flex">'+(inside&&viewOnly?'<small>View only</small>':'')+actions+'</div></div></header>'
+}
+function closeMenu(){
+ if($('#menu')){$('#menu').hidden=true;$('.menuTrigger').setAttribute('aria-expanded','false')}
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#menu')&&!$('#menu').hidden){closeMenu();$('.menuTrigger').focus()}})
+document.addEventListener('click',e=>{if(!e.target.closest('.menuTrigger'))closeMenu()})
+document.addEventListener('focusin',e=>{if(!e.target.closest('.menuWrap'))closeMenu()})
+let draft
+function render(){
+ map?.remove();map=null
+ picker=-1; if(page==='detail'&&!current())page='dates'
+ app.innerHTML=header(true)+`
+ <main>${page==='home'?dashboard():page==='dates'?dates():page==='detail'?detail(current()):editor(draft)}
+ </main>`
+ paint()
+ positionGraph()
+ if($('#live'))loadMap($('#live'))
+ if(page==='editor')setupEditor();else queueMicrotask(flush)
+}
+function point(s){
+ if(!s)return
+ const parts=s.split(',')
+ if(parts.length!==2||parts.some(x=>!x.trim()||!Number.isFinite(+x)))return
+ const [lat,lng]=parts.map(Number)
+ if(Math.abs(lat)<=90&&Math.abs(lng)<=180)return [lng,lat]
+}
+function solarMap(){
+ const shade=(day,night)=>dark?night:day
+ const layers=[{id:'paper',type:'background',paint:{'background-color':shade('#f4f3ee','#002b36')}}]
+ const kind=(...types)=>['match',['get','class'],types,true,false]
+ function add(id,type,source,paint,filter,minzoom=0,layout={}){
+ layers.push({id,type,source:'planet','source-layer':source,paint,filter,minzoom,layout})
+ }
+ function fill(id,source,color,filter,minzoom){
+ add(id,'fill',source,{'fill-color':color},filter,minzoom)
+ }
+ fill('neighborhoods','landuse',shade('#e7ebed','#073342'),kind('residential','commercial','retail'))
+ fill('parks','park',shade('#cce4de','#124847'),undefined,8)
+ fill('lawns','landuse',shade('#d9ebe2','#134547'),kind('grass','cemetery','recreation_ground','village_green','garden','park'))
+ fill('grass','landcover',shade('#dcece6','#134648'),kind('grass','farmland'))
+ fill('trees','landcover',shade('#b2d8ce','#10514f'),kind('wood','forest'))
+ fill('lakes','water',shade('#92c2ea','#143f68'))
+ add('streams','line','waterway',{'line-color':shade('#92c2ea','#143f68'),'line-width':['interpolate',['linear'],['zoom'],9,0.6,16,4]})
+ fill('buildings','building',shade('#d1dce2','#133f50'),undefined,14)
+ const road=(id,types,color,width,z,extra=0)=>add(id,'line','transportation',{'line-color':color,'line-width':['interpolate',['exponential',1.48],['zoom'],8,0.3+extra,13,width+extra,18,width*6+extra]},['all',kind(...types),['==',['geometry-type'],'LineString']],z,{'line-join':'round','line-cap':'round'})
+ road('paths',['path','track'],shade('#fffefd','#254e64'),0.65,13)
+ road('rail',['rail','transit'],shade('#bac9d1','#365972'),0.7,11)
+ road('streets',['minor','service'],shade('#ffffff','#244e61'),1.75,11)
+ const major=['primary','secondary','tertiary','trunk']
+ road('edges',major,shade('#c8d2da','#103649'),3.2,8,1.2)
+ road('avenues',major,shade('#ffffff','#426a80'),3.2,8)
+ road('motorway-edge',['motorway'],shade('#ffffff','#426a80'),4,6,1.8)
+ road('motorway',['motorway'],shade('#fffdf7','#7da3bc'),4,6)
+ const label=(id,source,filter,z,size,color,line=false)=>add(id,'symbol',source,{'text-color':color,'text-halo-color':shade('#f8fafb','#002b36'),'text-halo-width':1.6,'text-halo-blur':0.6},filter,z,{'text-field':['coalesce',['get','name:en'],['get','name_en'],['get','name']],'text-font':['Noto Sans Regular'],'text-size':size,'text-padding':6,'symbol-placement':line?'line':'point'})
+ label('streets-text','transportation_name',kind(...major,'minor'),13,11,shade('#64778f','#95b6cf'),true)
+ label('park-text','park',['has','name'],11,12,shade('#39756b','#78c7ba'))
+ label('districts','place',kind('suburb','quarter','neighbourhood'),11,13,shade('#4f647e','#a5c8da'))
+ label('towns','place',kind('town','village'),8,13,shade('#345475','#cce4f4'))
+ label('cities','place',kind('city'),4,15,shade('#203859','#fdf6e3'))
+ label('countries','place',kind('country'),1,16,shade('#203859','#fdf6e3'))
+ return JSON.parse(JSON.stringify({version:8,glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',sources:{planet:{type:'vector',url:'https://tiles.openfreemap.org/planet'}},layers}))
+}
+const locationOf=t=>point(t.coords)
+const pinsForDisplay=()=>board.items.filter(locationOf)
+function places(){
+ const pins=pinsForDisplay()
+ return `<div class="box map"><div class="line">${icon('map')}<h3>Our places</h3><small class="push">${pins.length} pinned</small>${btn('fit',icon('locate-fixed'),'','Recenter map')}${btn('expand',icon(linked.expanded?'minimize-2':'maximize-2'),'',linked.expanded?'Collapse map':'Expand map')}</div><div id="live"></div></div>`
+}
+function loadMap(el){
+ const pins=pinsForDisplay()
+ const center=pins.length?locationOf(pins[0]):[-73.974,40.773]
+ function fallback(){
+ if(!el.isConnected)return
+ map?.remove();map=null
+ el.innerHTML='<div class="center">Map unavailable. Check your connection and WebGL support.'+btn('retry','Retry','act')+'</div>'
+ }
+ try{
+ const m=map=new maplibregl.Map({container:el,style:solarMap(),center,zoom:13,attributionControl:false,scrollZoom:false,touchZoomRotate:false,doubleClickZoom:false})
+ m.addControl(new maplibregl.AttributionControl({compact:true}))
+ m.addControl(new maplibregl.NavigationControl({showCompass:false}))
+ let shown=false
+ m.on('sourcedata',e=>{if(e.sourceDataType==='content'&&e.tile)shown=true})
+ m.on('error',e=>{console.warn(e.error);if(!shown&&e.sourceId==='planet')setTimeout(()=>{if(!shown&&map===m)fallback()},4000)})
+ const fit=()=>{
+ if(pins.length<2||pins.every(t=>String(locationOf(t))===String(center)))m.jumpTo({center,zoom:13})
+ else{
+ const bounds=new maplibregl.LngLatBounds()
+ pins.forEach(t=>bounds.extend(locationOf(t)))
+ m.fitBounds(bounds,{padding:{top:43,left:65,right:72,bottom:86},maxZoom:15,duration:0})
+ }}
+ m.recenter=fit
+ drawPins(m,pins)
+ paint();fit()
+ const observe=new ResizeObserver(()=>{
+ if(map!==m||!el.isConnected)return
+ m.resize();fit()
+ })
+ observe.observe(el)
+ m.on('remove',()=>observe.disconnect())
+ }catch(e){console.warn(e);fallback()}
+}
+
+// index.html shows this before any script loads.
+const loading=app.innerHTML
+function screen(html){
+ modal.close();modal.innerHTML='';map?.remove();map=null
+ app.innerHTML=html
+}
+function shell(html){
+ screen(header(false)+'<main class="launch"><div class="box form joinCard">'+html+'</div></main>')
+ paint()
+}
+// Google's standard button: https://developers.google.com/identity/branding-guidelines
+const googleLogo='<svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>'
+function signIn(message=''){
+ const note=cloud.emulated?'Local emulator · Test accounts only':''
+ shell('<h2>Sign in to Datehub</h2>'+'<p>Private planner. Ask the owner for an invitation.</p>'+btn('login',googleLogo+'Sign in with Google','googleButton')+
+ '<small role="status">'+esc(message||note)+'</small>')
+}
+let unwatchSharing,people=[]
+function stopSharing(){
+ unwatchSharing?.()
+ unwatchSharing=null;people=[]
+}
+function rolePicker(label,value='viewer'){
+ return '<select aria-label="'+esc(label)+'" name="role"><option value="viewer">Viewer</option><option value="editor" '+(value==='editor'?'selected':'')+'>Editor</option></select>'
+}
+function showPeople(){
+ const list=$('#sharedPeople')
+ if(!list)return
+ list.innerHTML=people.map((person,i)=>{
+  const pending=person.kind==='invitations'
+  return '<div class="personRow" data-person="'+i+'"><div><strong>'+esc(person.email)+'</strong><small>'+(pending?'Invitation pending':'Active')+'</small></div>'+
+   rolePicker('Role for '+person.email,person.role)+btn('removeAccess',pending?'Cancel invite':'Remove','danger',(pending?'Cancel invitation for ':'Remove access for ')+person.email)+'</div>'
+ }).join('')
+}
+function share(){
+ stopSharing()
+ popup('Share dashboard',`<div class="form" id="shareFields">
+ <form id="invitePerson" class="stack">
+ <label>Google account<input name="email" type="email" required maxlength="254" placeholder="name@example.com" autocomplete="off"></label>
+ <div class="flex">${rolePicker('Invitation role')}<button class="primary" disabled>Invite</button></div>
+ <small>Viewers can read the planner. Editors can also change dates, comment and react.</small>
+ </form>
+ <div class="flex"><input readonly aria-label="Dashboard URL" value="${esc(new URL('.',location.href).href)}">${btn('copyURL',icon('copy')+'Copy link','act')}</div>
+ <small id="shareStatus" role="status">Share the link yourself. Only invited accounts can open it.</small>
+ <div><h3>People with access</h3>
+ <div class="personRow"><strong>${esc(account.email)}</strong><small>Owner · You</small></div>
+ <div id="sharedPeople">Loading…</div></div></div>`)
+ const form=$('#invitePerson')
+ unwatchSharing=cloud.watchSharing(rows=>{
+  people=rows
+  showPeople()
+  form.querySelector('button').disabled=false
+ },err=>{
+  form.querySelector('button').disabled=true
+  $('#sharedPeople').textContent=cloud.explain(err)
+ })
+ form.elements.email.focus()
+}
+async function sharingAction(task,success){
+ const status=$('#shareStatus')
+ if(!status||status.dataset.saving)return
+ status.dataset.saving='true'
+ status.textContent='Working…'
+ try{
+  await task()
+  status.textContent=success
+ }catch(err){
+  status.textContent=cloud.explain(err)
+  if(status===$('#shareStatus'))showPeople()
+ }finally{delete status.dataset.saving}
+}
+modal.addEventListener('close',()=>{if(!modal.open)stopSharing()})
+function settings(){
+ popup('Dashboard settings',`<form id="settings" class="form"><label>Dashboard name<input name="name" required maxlength="36" value="${esc(board.name)}"></label><button class="primary">Save settings</button>${btn('export','Download backup','act')}${board.items.length?'':btn('import','Import backup','act')}</form>`)
+}
+function navigate(p){
+ const restore=p==='dates'&&(page==='detail'||page==='editor')&&back==='dates'
+ if(page==='dates')listView.scroll=window.scrollY
+ page=p;render();window.scrollTo(0,restore?listView.scroll:0)
+}
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('[data-key]');if(!b)return
+ const [k,n,r]=b.dataset.key.split(':')
+ if(k==='menu'){
+ const menu=$('#menu');menu.hidden=!menu.hidden;b.setAttribute('aria-expanded',String(!menu.hidden));return
+ }
+ if(k==='theme'){
+ dark=!dark;store['datehub.theme']=dark?'dark':'light';applyTheme()
+ b.outerHTML=themeButton();paint();$('.mode').focus({preventScroll:true});map?.setStyle(solarMap());return
+ }
+ if(k==='login'||k==='logout'){
+  b.disabled=true
+  try{
+   if(saving)await queue
+   await (k==='login'?cloud.login():cloud.logout())
+  }
+  catch(err){say(cloud.explain(err))}
+  finally{b.disabled=false}
+  return
+ }
+ if(!board)return
+ if(viewOnly&&['edit','new','react','done','delete','pick','uncomment'].includes(k))return
+ if(role!=='owner'&&['share','copyURL','removeAccess','settings','export','import'].includes(k))return
+ // A failed save may reopen the editor, so let earlier saves finish first.
+ if(['new','edit'].includes(k)&&saving){
+  const start=session
+  await queue
+  if(start!==session||page==='editor'||viewOnly||k==='edit'&&!current())return
+ }
+ if(k==='share')return share()
+ if(k==='copyURL'){
+  const input=$('#shareFields input[readonly]')
+  input.select()
+  const status=$('#shareStatus')
+  try{await navigator.clipboard.writeText(input.value);status.textContent='Dashboard link copied.'}
+  catch{status.textContent='Copy the selected link.'}
+  return
+ }
+ if(k==='removeAccess'){
+  const person=people[b.closest('[data-person]').dataset.person]
+  const pending=person.kind==='invitations'
+  if(confirm((pending?'Cancel invitation for ':'Remove access for ')+person.email+'?')){
+   await sharingAction(()=>cloud.changeAccess(person,null),pending?'Invitation cancelled.':'Access removed.')
+  }
+  return
+ }
+ if(k==='import'&&!board.items.length){
+  modal.close()
+  popup('Import dashboard','<form id="importBoard" class="form"><label>JSON backup<input type="file" accept=".json" required id="backupFile"></label><small>Restore into this empty dashboard.</small><button class="primary">Import backup</button></form>')
+  return
+ }
+ if(['dates','home','detail'].includes(k)){if(k==='dates'&&page==='home')clearList();navigate(k)}
+ if(k==='settings')settings()
+
+ if(k==='export'){
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(board,null,2)],{type:'application/json'}));a.download='datehub-'+today+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+ }
+ if(k==='close')modal.close()
+
+ if(k==='status'){$('#editor').elements.s.value=n;scheduleFields()}
+
+ if(k==='fit')map?.recenter()
+ if(k==='retry'){const el=$('#live');el.innerHTML='';loadMap(el)}
+ if(k==='open'){modal.close();if(page!=='editor')back=page;selected=+n;navigate('detail')}
+ if(k==='prev'||k==='next'){month.setMonth(month.getMonth()+(k==='prev'?-1:1));$('#calSlot').innerHTML=calendar();paint()}
+ if(k==='year'&&heatYear!==+n){
+  heatYear=+n
+  // Keep the tapped control, scroll containers and focus in place.
+  const updated=document.createElement('template')
+  updated.innerHTML=heat()
+  $('.graphScroll .heat').replaceWith(updated.content.querySelector('.heat'))
+  $('.activity .line small').textContent=updated.content.querySelector('.line small').textContent
+  for(const year of document.querySelectorAll('.years button'))year.setAttribute('aria-pressed',String(year===b))
+ }
+ if(k==='today')linkDate(today,onDay(today)[0])
+ if(k==='day')chooseDay(n)
+ if(k==='upnext'){const t=upcoming();if(t)linkDate(t.date<today?today:t.date,t)}
+ if(k==='expand'){
+ linked.expanded=!linked.expanded
+ $('.linkedGrid').classList.toggle('expanded',linked.expanded)
+ b.innerHTML=icon(linked.expanded?'minimize-2':'maximize-2')
+ b.title=linked.expanded?'Collapse map':'Expand map';b.setAttribute('aria-label',b.title)
+ paint();map?.resize();map?.recenter()
+ }
+ if(k==='pin'){
+ const t=board.items.find(x=>x.id===+n)
+ const same=pinsForDisplay().filter(x=>String(locationOf(x))===String(locationOf(t))).sort(compareDates)
+ if(same.length>1){popup(esc(t.place||'Pinned dates'),'<div class="box">'+same.map(row).join('')+'</div>');return}
+ if(t===focused()){back='home';selected=t.id;navigate('detail')}
+ else linkDate(t.date,t)
+ }
+ if(k==='new'){modal.close();back=page;draft={s:n?1:0,date:n||''};navigate('editor')}
+ if(k==='edit'){draft={...current()};navigate('editor')}
+ if(page==='dates'&&['filter','clearList'].includes(k))listAction(k,n)
+ if(k==='delete'&&confirm('Delete this date and its comments?'))change(d=>d.items=d.items.filter(t=>t.id!==selected),()=>{page=back;scrollTo(0,0)})
+ if(k==='done'&&current()?.s===1){if(finish(current())>today&&!confirm('Mark this date completed today instead of on its future date?'))return;change((d,t)=>{t.s=2;if(t.date>today)t.date=today;if(t.end>=today)t.end=t.date===today?'':today;record(t,'marked this completed for '+rangeText(t))})}
+
+ if(k==='uncomment'&&canDelete(current().comments[n])&&confirm('Delete this comment?'))change((d,t)=>{
+  t.comments.splice(n,1)
+  // Keep history entries beside the comments they followed.
+  for(const h of t.history||[])if(h.after>n)h.after--
+ })
+ if(k==='pick'){
+ if(picker!==-1)$('#choices'+picker)?.replaceChildren()
+ picker=picker===n?-1:n
+ if(picker!==-1)$('#choices'+n).innerHTML=emoji.map((x,i)=>btn('react:'+n+':'+i,x)).join('')
+ }
+ if(k==='write'||k==='preview'){
+ const preview=k==='preview',field=$('[name=msg]')
+ field.hidden=preview;$('#preview').hidden=!preview
+ $('#preview').innerHTML=preview?md.render(field.value||'_Nothing to preview_'):''
+ document.querySelectorAll('.writeTabs button').forEach(el=>el.classList.toggle('chosen',el===b))
+ if(!preview)field.focus()
+ }
+ if(k==='react'){
+ const preview=$('[name=msg]').hidden
+ change((d,t)=>{
+ const post=n==='origin'?t:t.comments[n]
+ const bucket=post.reactions??={}
+ const a=bucket[emoji[r]]??=[]
+ a.includes(me)?a.splice(a.indexOf(me),1):a.push(me)
+ })
+ if(preview)$('[data-key=preview]').click()
+ }
+})
+document.addEventListener('input',e=>{
+ if(e.target.name==='msg'){drafts.set(selected,e.target.value);$('#comment .primary').disabled=!e.target.value.trim()}
+ if(e.target.matches('.search')){query=e.target.value;refreshList()}
+ if(e.target.matches('#multi'))scheduleFields()
+})
+document.addEventListener('submit',async e=>{
+ e.preventDefault()
+ const a=Object.fromEntries(new FormData(e.target))
+ for(const k in a)a[k]=a[k].trim()
+ switch(e.target.id){
+ case 'invitePerson':{
+  if(role!=='owner')return
+  const email=a.email.toLowerCase()
+  await sharingAction(async()=>{
+   if(people.some(p=>p.email===email))throw Error('That account is already listed.')
+   await cloud.invite(email,a.role)
+   e.target.reset()
+  },'Invitation saved. Send the dashboard link to '+email+'.')
+  break
+ }
+ case 'importBoard':{
+ if(role!=='owner'||board.items.length||saving)return
+ const start=session
+ try{
+ const data=JSON.parse(await $('#backupFile').files[0].text())
+ if(start!==session||board.items.length)return
+ const restored=cloud.validateImport(data)
+ if(!confirm('Restore “'+restored.name+'” with '+restored.items.length+' dates into this empty dashboard?'))return
+ importing=true
+ await enqueue(async()=>{
+  const saved=await cloud.restore(board,restored,rev)
+  if(start!==session)return
+  rev=saved.rev;board=restored;modal.close();render();say('Backup restored.')
+ }).finally(()=>importing=false)
+ }catch(err){alert(err.message)}
+ break
+ }
+ case 'settings':
+ if(role==='owner'&&a.name)change(d=>d.name=a.name)
+ break
+ case 'comment':
+ if(a.msg){
+  const id=selected,time=new Date()
+  change((d,t)=>t.comments.push({author:me,msg:a.msg,date:key(time),at:time.toISOString(),reactions:{}}),
+   ()=>{drafts.delete(id);requestAnimationFrame(()=>$('#comment')?.scrollIntoView({block:'nearest'}))},
+   ()=>drafts.set(id,[a.msg,drafts.get(id)].filter(Boolean).join('\n\n')))
+ }
+ break
+ case 'editor':
+ if(!a.title)return say('Enter a name.')
+ if(a.coords&&!point(a.coords))return say('Use latitude, longitude. Example −33.87, 151.21')
+ a.s=+a.s;a.labels=draft.labels||''
+ a.date||='';a.end||=''
+ if(a.s&&(!a.date||(a.s===2&&a.date>today)))return chooseDate('date')
+ if(a.s&&$('#multi').checked&&(!a.end||a.end<=a.date||(a.s===2&&a.end>today)))return chooseDate('end')
+ if(!a.s){a.date='';a.end=''}
+ const form=draft
+ let saved
+ // Adopt changes that arrived while the form was open, unless they touch this date.
+ if(pending){
+  const text=d=>JSON.stringify(d.items.find(t=>t.id===form.id))
+  if(text(pending.board)!==text(board))return say('Another editor changed this date. Copy your text, cancel and edit again.')
+  ;({board,rev}=pending);pending=null
+ }
+ change((d,t)=>{
+ if(draft.id){recordEdit(t,a);Object.assign(t,a);saved=t.id}
+ else{saved=d.next++;d.items.unshift({...a,id:saved,author:me,opened:key(new Date()),comments:[]})}
+ },()=>{selected=saved;page='detail';if(!form.id)clearList();scrollTo(0,0)},
+ ()=>{draft={...form,...a};selected=form.id;page='editor'})
+ }
+})
+document.addEventListener('change',e=>{
+ if(role==='owner'&&e.target.matches('#sharedPeople select')){
+  const person=people[e.target.closest('[data-person]').dataset.person]
+  const next=e.target.value
+  e.target.value=person.role
+  sharingAction(()=>cloud.changeAccess(person,next),'Role updated.')
+  return
+ }
+})
+let pending=null
+function reset(){
+ stopSharing();cloud.stop()
+ pending=null;board=null;rev=0;session++;role='';viewOnly=true
+ page=back='home';selected=draft=undefined;drafts.clear();clearList()
+ linked.day='';linked.id=null;linked.expanded=false
+ toast.textContent=''
+}
+function failed(err){
+ reset()
+ const message=cloud.explain(err)
+ if(!account)return signIn(message)
+ shell('<h2>Can’t open this dashboard</h2><p>'+esc(message)+'</p><small>'+esc(account.email)+'</small>'+
+ btn('login','Switch Google account','act')+btn('logout','Sign out','link'))
+}
+// Local development opens the dashboard with a test account. Hosted sites always ask for Google sign-in.
+let autoSignIn=cloud.emulated
+function accountChanged(user){
+ reset()
+ account=user
+ const auto=autoSignIn
+ autoSignIn=false
+ if(!user)return auto?cloud.login().catch(failed):signIn()
+ me=user.displayName||'Member'
+ screen(loading)
+ cloud.subscribe(user,receive,failed).catch(failed)
+}
+function receive(data){
+ if(!account)return
+ try{
+ if(!valid(data.board))throw Error('This dashboard contains invalid date data.')
+ const initial=!board
+ const changedRole=role!==data.role
+ role=data.role;viewOnly=role==='viewer'
+ if(!initial&&changedRole){
+  pending=null;modal.close();page='home';draft=undefined
+  if(rev>=data.rev){render();return}
+ }
+ if(!initial&&rev>=data.rev)return
+ if(!initial&&(saving||page==='editor'||modal.open)){
+ pending=data
+ return
+ }
+ const msg=$('[name=msg]')
+ const previewing=msg?.hidden,writing=msg&&document.activeElement===msg
+ const start=msg?.selectionStart,end=msg?.selectionEnd
+ const focusedSearch=document.activeElement?.matches('.search')
+ const pos=$('.search')?.selectionStart
+ board=data.board;rev=data.rev
+ render()
+ if(previewing)$('[data-key=preview]')?.click()
+ if(writing&&$('[name=msg]')){$('[name=msg]').focus({preventScroll:true});$('[name=msg]').setSelectionRange(start,end)}
+ if(focusedSearch&&$('.search')){$('.search').focus({preventScroll:true});$('.search').setSelectionRange(pos,pos)}
+ }catch(err){failed(err)}
+}
+function flush(){
+ if(!pending||saving||page==='editor'||modal.open)return
+ const item=pending
+ pending=null
+ if(item.rev>rev)receive(item)
+}
+modal.addEventListener('close',flush)
+try{cloud.observe(accountChanged,failed)}catch(err){failed(err)}

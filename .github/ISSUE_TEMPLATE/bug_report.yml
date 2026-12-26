@@ -1,0 +1,37 @@
+name: Bug report
+description: Report something that isn't working in Datehub.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Remove names, email addresses, places and project IDs from examples and screenshots. For vulnerabilities, follow the [security policy](https://github.com/ddfabbro/datehub/security/policy).
+  - type: input
+    id: environment
+    attributes:
+      label: Datehub version, browser and operating system
+      placeholder: "0.1.0 in Firefox on Windows 11"
+    validations:
+      required: true
+  - type: dropdown
+    id: setup
+    attributes:
+      label: Where does it happen?
+      options:
+        - On my machine (npm start)
+        - On a hosted site
+        - Both
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Say whether you were the owner, an editor or a viewer. Use sample dates and places.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What did you expect, and what happened instead?
+    validations:
+      required: true
