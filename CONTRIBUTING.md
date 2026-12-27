@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping improve Datehub. Please follow the [code of conduct](CODE_OF_CONDUCT.md). This guide covers the development workflow. For setting up the project locally, see [Run it on your machine](README.md#run-it-on-your-machine).
+Thanks for helping improve DateHub. Please follow the [code of conduct](CODE_OF_CONDUCT.md). This guide covers the development workflow. For setting up the project locally, see [Run it on your machine](README.md#run-it-on-your-machine).
 
 ## Workflow
 
@@ -25,7 +25,7 @@ Leave the `version` in `package.json` unchanged unless you're preparing a releas
 
 1. Run `npm version X.Y.Z --no-git-tag-version`.
 2. Describe the user-visible changes in [CHANGELOG.md](CHANGELOG.md).
-3. Open a pull request titled "Release Datehub X.Y.Z".
+3. Open a pull request titled "Release DateHub X.Y.Z".
 
 ## Project layout
 

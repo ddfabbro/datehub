@@ -23,7 +23,7 @@ export function configureGoogle(support) {
   if (!support || !/^[^\s@]+@[^\s@]+$/.test(support)) throw Error('Missing Google support address.')
   return {
     providers: {
-      googleSignIn: { oAuthBrandDisplayName: 'Datehub', supportEmail: support },
+      googleSignIn: { oAuthBrandDisplayName: 'DateHub', supportEmail: support },
     },
   }
 }

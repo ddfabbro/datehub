@@ -1,17 +1,17 @@
 name: Feature request
-description: Suggest an improvement to Datehub.
+description: Suggest an improvement to DateHub.
 body:
   - type: textarea
     id: problem
     attributes:
       label: What are you trying to do?
-      description: Tell us where Datehub falls short today.
+      description: Tell us where DateHub falls short today.
     validations:
       required: true
   - type: textarea
     id: proposal
     attributes:
-      label: How could Datehub help?
+      label: How could DateHub help?
       description: A short example is welcome.
     validations:
       required: true

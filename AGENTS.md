@@ -4,7 +4,7 @@ Instructions for AI coding agents working in this repository. Human contributors
 
 ## Project
 
-Datehub is a static single-page date planner. Any web host can serve `public/`, at a domain root or in a folder, so keep asset paths relative. Firebase provides Google sign-in and stores a single planner. `firestore.rules` enforces access. The site has no server code. The optional MCP server in `mcp/` runs separately. Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before changing data access or rules.
+DateHub is a static single-page date planner. Any web host can serve `public/`, at a domain root or in a folder, so keep asset paths relative. Firebase provides Google sign-in and stores a single planner. `firestore.rules` enforces access. The site has no server code. The optional MCP server in `mcp/` runs separately. Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before changing data access or rules.
 
 ## Commands
 
@@ -54,5 +54,5 @@ Run `npm run build && npm test` after every change. Also run `npm run test:rules
 ## Pull requests
 
 - Target `main` through a squash PR. `main` and `v*` tags are protected. The PR title and description become the commit message. CI runs the dependency policy, build and unit tests, the rules tests and the release plan check.
-- Fill in `.github/PULL_REQUEST_TEMPLATE.md`. For a release, also update `CHANGELOG.md` and title the PR "Release Datehub X.Y.Z".
+- Fill in `.github/PULL_REQUEST_TEMPLATE.md`. For a release, also update `CHANGELOG.md` and title the PR "Release DateHub X.Y.Z".
 - Update the README, `docs/` and this file when commands, layout or workflow change.

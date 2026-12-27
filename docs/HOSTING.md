@@ -1,6 +1,6 @@
-# Host your own Datehub
+# Host your own DateHub
 
-Datehub has two parts:
+DateHub has two parts:
 
 - **The site** is a folder of static files. Put it on any web host, on any domain.
 - **Sign-in and data** use a Firebase project you own. The free plan is enough.
@@ -16,7 +16,7 @@ Create a project in the [Firebase console](https://console.firebase.google.com/)
 
 ```sh
 npx firebase login
-npx firebase apps:create WEB Datehub --project YOUR_PROJECT_ID
+npx firebase apps:create WEB DateHub --project YOUR_PROJECT_ID
 npx firebase firestore:databases:create "(default)" --location YOUR_LOCATION --project YOUR_PROJECT_ID
 npx firebase apps:sdkconfig WEB --project YOUR_PROJECT_ID --out firebase.web.json
 ```

@@ -14,7 +14,7 @@ export const emulated=local
 let auth,db,active
 function init(){
  if(auth)return
- if(!local&&!productionHost)throw Error('Open Datehub on one of its configured domains.')
+ if(!local&&!productionHost)throw Error('Open DateHub on one of its configured domains.')
  const app=initializeApp(config)
  auth=getAuth(app)
  db=getFirestore(app)
@@ -147,7 +147,7 @@ export async function subscribe(user,receive,fail){
    if(!planner){
     if(!c.owner)return handle(Error('Ask the owner to open the dashboard first.'))
     if(!creating)creating=runTransaction(db,async tx=>{
-     if(!(await tx.get(c.meta)).exists()&&current())tx.set(c.meta,metadata({name:'Datehub',next:1,catalog:[]},1))
+     if(!(await tx.get(c.meta)).exists()&&current())tx.set(c.meta,metadata({name:'DateHub',next:1,catalog:[]},1))
     }).catch(handle)
     return
    }

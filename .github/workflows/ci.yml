@@ -108,4 +108,4 @@ jobs:
         with:
           name: release
           path: release
-      - run: gh release create "$TAG" release/*.tar.gz --repo "$GITHUB_REPOSITORY" --generate-notes --title "Datehub $TAG" --target "$GITHUB_SHA" --latest
+      - run: gh release create "$TAG" release/*.tar.gz --repo "$GITHUB_REPOSITORY" --generate-notes --title "DateHub $TAG" --target "$GITHUB_SHA" --latest

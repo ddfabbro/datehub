@@ -83,7 +83,7 @@ export function filterDates(items, { status, from, to, search } = {}) {
 export function explain(error) {
   const code = error?.code || ''
   if (code === 'permission-denied') {
-    return 'Access denied. Viewers cannot change dates. If you were just invited, open Datehub in your browser and sign in there once.'
+    return 'Access denied. Viewers cannot change dates. If you were just invited, open DateHub in your browser and sign in there once.'
   }
   if (code === 'unavailable' || code === 'auth/network-request-failed') return 'Could not reach Firebase. Check your connection.'
   return error?.message || 'Something went wrong.'
@@ -99,7 +99,7 @@ export async function openPlanner(settings, idToken) {
   // Firebase reuses a session when a short hash of the token matches. Never use someone else's.
   if (app.settings.authIdToken !== idToken) {
     await deleteApp(app)
-    throw new Error('Datehub is busy. Try again.')
+    throw new Error('DateHub is busy. Try again.')
   }
   const auth = initializeAuth(app, { persistence: inMemoryPersistence })
   const db = getFirestore(app)
@@ -111,7 +111,7 @@ export async function openPlanner(settings, idToken) {
   await auth.authStateReady()
   if (!auth.currentUser) {
     await deleteApp(app)
-    throw new Error('Your sign-in has ended. Connect Datehub again.')
+    throw new Error('Your sign-in has ended. Connect DateHub again.')
   }
   const me = auth.currentUser.displayName || 'Member'
   const content = collection(db, 'planners', 'main', 'content')
@@ -120,7 +120,7 @@ export async function openPlanner(settings, idToken) {
   async function read(ids) {
     const snap = await getDocs(ids ? query(content, where(documentId(), 'in', ['meta', ...ids.map(String)])) : content)
     const planner = readBoard(snap.docs.map(d => [d.id, d.data()]))
-    if (!planner) throw new Error('This planner is empty. Open Datehub in your browser as the owner first.')
+    if (!planner) throw new Error('This planner is empty. Open DateHub in your browser as the owner first.')
     if (!valid(planner.board)) throw new Error('This planner contains invalid date data.')
     return planner
   }

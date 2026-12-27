@@ -37,7 +37,7 @@ export function createApp(settings, { identity = createIdentity(settings), open 
         if (!user) return oauth.challenge(request)
         return await mcp.fetch(request, { authInfo: { token: '', clientId: user.clientId, scopes: ['planner'], extra: { idToken: user.idToken } } })
       }
-      if (pathname === '/') return new Response(`Datehub MCP server ${version}. Add ${settings.url}/mcp to your AI app.\n`)
+      if (pathname === '/') return new Response(`DateHub MCP server ${version}. Add ${settings.url}/mcp to your AI app.\n`)
       return (await oauth.handle(request)) ?? json({ error: 'not_found' }, 404)
     } catch (error) {
       console.error(error.message)

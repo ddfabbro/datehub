@@ -5,7 +5,7 @@
 - Use your planner from an AI app, such as ChatGPT, Claude or Codex, with the new optional MCP server. It can find, show, add and edit dates. It can't delete dates, comment, share the planner or change settings.
 - Connect each AI app with your own Google account. It gets the same access as you have in the app.
 - Enjoy new colors: Apricot in the light theme and Lagoon in the dark one, with a new logo and a matching browser tab icon.
-- Add Datehub to your phone's home screen with its own icon, and pinch to zoom.
+- Add DateHub to your phone's home screen with its own icon, and pinch to zoom.
 - See scheduled and completed dates more clearly on the calendar: today has a small dot and the selected day a thin border.
 - Host it more easily: each release now has one file with the built site and the MCP server.
 

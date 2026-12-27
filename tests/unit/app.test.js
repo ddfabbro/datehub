@@ -79,10 +79,10 @@ describe('dates and comments', () => {
 
   it('keeps the icon-only header logo inert and preserves custom planner names', async () => {
     await open([])
-    const logo = app.querySelector('header img[alt="Datehub"]')
+    const logo = app.querySelector('header img[alt="DateHub"]')
     expect(logo.getAttribute('src')).toBe('./favicon.svg')
     expect(logo.closest('a, button, [data-key]')).toBeNull()
-    expect(app.querySelector('header').textContent).not.toContain('Datehub')
+    expect(app.querySelector('header').textContent).not.toContain('DateHub')
     logo.click()
     expect(app.querySelector('#rows')).not.toBeNull()
     click('home')
