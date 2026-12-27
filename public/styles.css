@@ -43,7 +43,6 @@
 .datehub .cal{display:flex;flex-direction:column}
 .datehub .days{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;align-items:center;padding:0 10px 11px;flex:1;row-gap:4px;font-size:13px;font-variant-numeric:tabular-nums}
 .datehub .days>*{display:grid;place-items:center;min-height:29px}
-.datehub .days button{background:var(--scheduled);color:var(--statusInk);width:31px;justify-self:center;border-radius:50%;font-weight:650}
 .datehub .map{display:flex;flex-direction:column}
 .datehub .ticket{width:100%;padding:13px 15px;justify-content:flex-start;gap:12px;border-top:1px solid var(--line)}
 .datehub .ticket:first-child{border:0}
@@ -52,10 +51,6 @@
 .datehub .b1{color:var(--statusInk);background:var(--selection)}
 .datehub .b2{color:var(--statusInk);background:var(--completed)}
 .datehub .b3{color:var(--statusInk);background:var(--scheduled)}
-.datehub .heat{display:grid;grid-auto-flow:column;grid-template-rows:15px repeat(7,1fr);gap:3px;margin:0 16px 16px;grid-auto-columns:1fr}
-.datehub .heat i{background:var(--empty);border-radius:2px;aspect-ratio:1;max-height:15px;width:100%}
-.datehub .heat .done,.datehub .dot.done{background:var(--doneColor)}
-.datehub .heat .planned,.datehub .dot.planned{background:var(--accent);border-radius:50%}
 .datehub .dot{display:inline-block;width:10px;height:10px;border-radius:2px}
 .datehub .form{padding:16px;display:grid;gap:14px}
 .datehub label{display:grid;gap:5px;font-weight:600;font-size:13px;min-width:0}
@@ -73,7 +68,6 @@
 .datehub main{padding:15px 12px;gap:12px;min-height:0}
 .datehub .ticket,.datehub .line{padding:11px;gap:7px}
 .datehub .ticket .flex{flex-wrap:wrap}
-.datehub .heat{gap:3px;margin:0 10px 12px}
 .datehub h2{font-size:19px}
 .datehub .act,.datehub .primary{padding:7px 9px}
 .datehub :is(input,textarea,select){font-size:16px}
@@ -95,14 +89,7 @@ body{margin:0;background:var(--cream)}
 .datehub .ticket .info{flex:1;min-width:0;max-width:none}
 .datehub .meta{font-size:13px;margin-top:2px}
 .datehub .days{row-gap:7px;padding:0 12px 15px;font-size:14px}
-.datehub .days button{width:34px;height:34px}
-.datehub .days button:hover{box-shadow:inset 0 0 0 2px var(--accent)}
-.datehub .days .empty{background:none;color:inherit;font-weight:400}
 .datehub #live{min-height:265px;flex:1}
-.datehub .heat{grid-template-rows:18px repeat(7,1fr);margin:0 19px 20px;gap:4px}
-.datehub .heat :is(button,i){background:var(--empty);aspect-ratio:1;width:100%;border-radius:3px;min-height:0;max-height:none}
-.datehub .heat button:hover{outline:2px solid var(--ink)}
-.datehub .heat .planned{border-radius:50%}
 .datehub .form{padding:20px;gap:16px}
 .datehub textarea{resize:vertical}
 .datehub .link{color:var(--link);font-weight:600}
@@ -128,9 +115,7 @@ dialog::backdrop{background:#42232c55}
 .datehub .primary{padding:8px}
 .datehub .form{padding:14px}
 .datehub .search{max-width:none}
-.datehub .heat{gap:3px;margin:0 12px 14px}
 .datehub .days{padding-inline:5px;row-gap:4px}
-.datehub .days button{height:36px;width:35px}
 .datehub .ticket .info{max-width:none}
 .datehub h2{font-size:21px}
 .datehub .legend{flex-wrap:wrap}
@@ -307,23 +292,22 @@ dialog::backdrop{background:#42232c55}
 .datehub .days .dayCell button{border-radius:50%;width:34px;height:34px;background:none;color:var(--ink);font-weight:450}
 .datehub .dayCell:not(.empty) button{background:var(--tone);color:var(--ink);font-weight:650}
 .datehub .dayCell.today button::after{content:"";position:absolute;bottom:4px;left:calc(50% - 2px);width:4px;height:4px;border-radius:50%;background:var(--today)}
-.datehub .days .dayCell.picked button{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--statusInk) 55%,transparent);font-weight:650}
-.datehub .days .dayCell button:hover{box-shadow:inset 0 0 0 1px var(--ink)}
+.datehub .days .dayCell.picked button{font-weight:750;color:var(--link)}
+.datehub .days .dayCell.picked:not(.today) button{text-decoration:underline;text-underline-offset:4px}
+.datehub .days .dayCell button:hover{color:var(--link);text-decoration:underline;text-underline-offset:4px}
 .datehub .days .joinL:before,.datehub .days .joinR:after{position:absolute;content:"";width:50%;height:9px;top:calc(50% - 4.5px);z-index:-1;background:color-mix(in srgb,var(--tone) 65%,var(--paper))}
 .datehub .days .joinL:before{left:0}
 .datehub .days .joinR:after{right:0}
 .datehub .days .mixed button{border:3px solid var(--completed)}
 .datehub .activity .line{padding:11px 16px}
-.datehub .activity .heat{grid-template-columns:28px;grid-auto-columns:minmax(0,1fr);grid-template-rows:18px repeat(7,auto);align-items:center;gap:3px;margin:0 16px}
 .datehub .heatFoot{padding:12px 16px 16px;justify-content:space-between;gap:10px}
 .datehub .heatFoot .dot{margin-left:6px}
 .datehub .activity .heat :is(i,button),.datehub .activity .dot{border-radius:2px;background:var(--tone,var(--empty));aspect-ratio:1}
-.datehub .activity .heat .picked{outline:2px solid var(--ink);outline-offset:1px}
+.datehub .activity .heat .picked{outline:2px solid var(--ink);outline-offset:0}
 .datehub #live .marker[aria-pressed=true]{z-index:3;box-shadow:0 0 0 5px #42232c28,0 2px 6px #42232c50;width:36px;height:36px}
 .datehub .marker span{display:none}
 .datehub .marker[aria-pressed=true] span{display:block;position:absolute;left:50%;transform:translateX(-50%);top:calc(100% + 5px);padding:4px 8px;border-radius:6px;background:var(--paper);color:var(--ink);font-size:12px;font-weight:600;white-space:nowrap;box-shadow:0 2px 6px #42232c30;max-width:160px;overflow:hidden;text-overflow:ellipsis}
 @container(max-width:675px){
-.datehub .activity .heat{margin:0 10px;gap:2px;grid-template-columns:24px}
 .datehub .linkedGrid .line,.datehub .activity .line{padding:9px 10px;gap:5px}
 .datehub .heatFoot{padding:10px 11px 13px}
 .datehub .heatFoot .legend{margin-left:0;font-size:11px}
@@ -386,9 +370,9 @@ dialog::backdrop{background:#42232c55}
 .datehub .graphScroll{overflow-x:auto;scrollbar-width:thin;overscroll-behavior-inline:contain;padding:3px}
 /* A leap year starting on Saturday spans 54 Sunday-based weeks. */
 .datehub .activity :is(.heat,.heatMonths){display:grid;min-width:740px;margin:0;grid-template-columns:repeat(54,minmax(0,1fr));gap:3px}
-.datehub .activity .heat{grid-template-rows:repeat(7,auto)}
+.datehub .activity .heat{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);grid-template-rows:repeat(7,auto);align-items:center}
+.datehub .activity .heat :is(button,i){width:100%;min-height:0}
 .datehub .activity .heatMonths{grid-template-rows:18px;align-items:center;margin-bottom:3px}
-.datehub .activity .heat :is(i,button),.datehub .activity .dot{background-color:var(--tone,var(--empty))}
 .datehub .years{overflow-y:auto;max-height:168px;position:relative;scrollbar-width:thin;padding-top:4px}
 .datehub .years button{padding:7px;width:100%;border-radius:6px;margin-bottom:3px;font-size:13px;font-weight:550}
 .datehub .years button[aria-pressed=true]{background:var(--selection);color:var(--statusInk);font-weight:700}
@@ -435,7 +419,6 @@ dialog.datehub{overflow-y:auto;max-height:90dvh}
 .datehub .graphScroll::-webkit-scrollbar{display:none}
 .datehub .years button{min-height:38px}
 @media(max-width:700px){.datehub :is(input,select,textarea):not([type=checkbox]){font-size:16px!important}}
-.datehub .activity .heat .picked{outline-offset:0}
 .datehub .menuTrigger:focus-visible{outline:2px solid var(--link)}
 .datehub .adminIcon svg{width:19px;height:19px;stroke-width:2}
 

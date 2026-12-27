@@ -72,7 +72,7 @@ function applyTheme(){
  document.querySelector('.logo')?.setAttribute('src',logoPath())
 }
 applyTheme()
-const linked={day:'',id:null,expanded:false,}
+const linked={day:'',id:null,expanded:false}
 const shortMonth=d=>d.toLocaleDateString('en-US',{month:'short'})
 const weekOf=k=>shiftDay(k,-toDay(k).getDay())
 function upcoming(){return board.items.filter(t=>t.s===1&&finish(t)>=today).sort((a,b)=>a.date.localeCompare(b.date))[0]}
