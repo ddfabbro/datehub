@@ -21,7 +21,7 @@ const store=localStorage
 let me='',map,rev=0,saving=0,session=0,account=null,role=''
 let viewOnly=true
 
-let page='home',back='home',month=new Date(now.getFullYear(),now.getMonth(),1),filter=-1,query='',selected,day='',picker=-1
+let page='home',back='home',month=new Date(now.getFullYear(),now.getMonth(),1),filter=-1,query='',selected,picker=-1
 
 let board=null
 const current=()=>board.items.find(t=>t.id===selected)
@@ -249,7 +249,7 @@ function issueRow(t){
  const name=t.author,n=t.comments.length
  return `<article class="listItem">
  <span class="listState" style="color:${colors[t.s]}" role="img" aria-label="${states[t.s]}" title="${states[t.s]}">${icon(icons[t.s])}</span>
- <div class="listBody"><div class="flex wrap">${btn('open:'+t.id,esc(t.title),'listTitle')}${tags(t)}</div>
+ <div class="listBody"><div class="flex wrap"><a href="${esc(dateURL(t.id))}" data-key="open:${t.id}" class="listTitle">${esc(t.title)}</a>${tags(t)}</div>
  <div class="meta">${name?'By '+esc(name)+' · ':''}${rangeText(t)}${t.place?' · '+icon('map-pin')+esc(t.place):''}</div></div>
  ${name?'<span class="avatar wide '+(name===me?'':'other')+'" title="'+esc(name)+'" aria-hidden="true">'+esc(Array.from(name)[0])+'</span>':''}
  <span class="flex commentsTotal" aria-label="${n} comments">${icon('message-square')}${n}</span></article>`
@@ -323,8 +323,8 @@ function detail(t){
  const meta=(i,label,body)=>`<div class="fact">${icon(i)}<div><b>${label}</b>${body}</div></div>`
  const side=`<aside>${meta('calendar-days','When',fmt(t.date)+(t.end?' – '+fmt(t.end)+'<br><small>'+duration(t.date,t.end)+'</small>':''))}${meta('map-pin','Location',esc(t.place||'Not set'))}</aside>`
  const complete=t.s===1&&!viewOnly?'<div class="complete flex wrap">'+icon('circle-check')+'<strong>Scheduled</strong>'+btn('done',icon('check')+'Mark as completed','primary push')+'</div>':''
- return `<div class="issue"><div class="flex">${btn(back,icon('arrow-left')+(back==='home'?'Home':'Dates'))}</div>
- <div class="flex wrap issueTitle"><h2>${esc(t.title)}</h2>${viewOnly?'':btn('edit',icon('pencil')+'Edit','act')}</div>
+ return `<div class="issue">
+ <div class="flex wrap issueTitle"><h2>${esc(t.title)}</h2><div class="flex push threadActions">${viewOnly?'':btn('edit',icon('pencil')+'Edit','act')}${btn('copyDate',icon('link')+'Copy link','act')}</div></div>
  <div class="flex wrap summary"><span class="badge b${t.s}">${icon(icons[t.s])}${states[t.s]}</span>${t.author?'<small>'+esc(t.author)+' opened '+(t.opened?'on '+fmt(t.opened):'this date')+'</small>':''}<small class="flex">${icon('message-square')}${t.comments.length} comment${t.comments.length===1?'':'s'}</small></div>
  <div class="discussion"><div class="thread">${list.join('')}${composer}${complete}</div>${side}</div></div>`
 }
@@ -490,10 +490,48 @@ function closeMenu(){
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#menu')&&!$('#menu').hidden){closeMenu();$('.menuTrigger').focus()}})
 document.addEventListener('click',e=>{if(!e.target.closest('.menuTrigger'))closeMenu()})
 document.addEventListener('focusin',e=>{if(!e.target.closest('.menuWrap'))closeMenu()})
-let draft
-function render(){
+// Fragments keep private IDs out of HTTP requests and work in any hosting folder.
+function dateURL(id){
+ const url=new URL(location.href)
+ url.search=''
+ url.hash='/dates/'+id
+ return url.href
+}
+function syncRoute(push=false){
+ const target=page==='editor'?(draft.id?'detail':back):page
+ const hash=target==='detail'?'#/dates/'+selected:'#/'+target
+ if(location.hash!==hash)history[push?'pushState':'replaceState']({back},'',hash)
+}
+function readRoute(){
+ const hash=location.hash
+ page=hash==='#/home'?'home':hash==='#/dates'?'dates':'home'
+ if(hash.startsWith('#/dates/')){
+  const match=/^#\/dates\/([1-9]\d*)$/.exec(hash)
+  selected=match?Number(match[1]):undefined
+  back=history.state?.back==='home'?'home':'dates'
+  page='detail'
+ }
+}
+function followRoute(){
+ if(!board)return
+ if(page==='dates')listView.scroll=window.scrollY
+ modal.close()
+ $('.datePicker')?.close()
+ readRoute()
+ render()
+ window.scrollTo(0,page==='dates'?listView.scroll:0)
+}
+window.addEventListener('popstate',followRoute)
+window.addEventListener('hashchange',()=>{
+ if(board&&location.hash!==lastHash)followRoute()
+})
+let lastHash,draft
+function render(push=false){
  map?.remove();map=null
- picker=-1; if(page==='detail'&&!current())page='dates'
+ picker=-1
+ if(page==='detail'&&!current()){page='dates';say('This date is no longer available.')}
+ syncRoute(push)
+ lastHash=location.hash
  app.innerHTML=header(true)+`
  <main>${page==='home'?dashboard():page==='dates'?dates():page==='detail'?detail(current()):editor(draft)}
  </main>`
@@ -621,10 +659,14 @@ function settings(){
 function navigate(p){
  const restore=p==='dates'&&(page==='detail'||page==='editor')&&back==='dates'
  if(page==='dates')listView.scroll=window.scrollY
- page=p;render();window.scrollTo(0,restore?listView.scroll:0)
+ page=p;render(true);window.scrollTo(0,restore?listView.scroll:0)
 }
 document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-key]');if(!b)return
+ if(b.matches('a')){
+  if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||e.button)return
+  e.preventDefault()
+ }
  const [k,n,r]=b.dataset.key.split(':')
  if(k==='menu'){
  const menu=$('#menu');menu.hidden=!menu.hidden;b.setAttribute('aria-expanded',String(!menu.hidden));return
@@ -653,6 +695,18 @@ document.addEventListener('click',async e=>{
   if(start!==session||page==='editor'||viewOnly||k==='edit'&&!current())return
  }
  if(k==='share')return share()
+ if(k==='copyDate'&&page==='detail'){
+  const url=dateURL(selected),start=session
+  try{
+   await navigator.clipboard.writeText(url)
+   if(start===session)say('Date link copied. Only people with access can open it.')
+  }catch{
+   if(start!==session)return
+   popup('Copy date link','<div class="form"><input readonly aria-label="Date link" value="'+esc(url)+'"><small>Only people with dashboard access can open this link.</small></div>')
+   modal.querySelector('input').select()
+  }
+  return
+ }
  if(k==='copyURL'){
   const input=$('#shareFields input[readonly]')
   input.select()
@@ -815,7 +869,11 @@ document.addEventListener('submit',async e=>{
  change((d,t)=>{
  if(draft.id){recordEdit(t,a,me);Object.assign(t,a);saved=t.id}
  else saved=addDate(d,a,me)
- },()=>{selected=saved;page='detail';if(!form.id)clearList();scrollTo(0,0)},
+ },()=>{
+  selected=saved;page='detail'
+  if(!form.id){clearList();syncRoute(true)}
+  scrollTo(0,0)
+ },
  ()=>{draft={...form,...a};selected=form.id;page='editor'})
  }
 })
@@ -864,7 +922,7 @@ function receive(data){
  const changedRole=role!==data.role
  role=data.role;viewOnly=role==='viewer'
  if(!initial&&changedRole){
-  pending=null;modal.close();page='home';draft=undefined
+  pending=null;modal.close();if(page==='editor')readRoute();draft=undefined
   if(rev>=data.rev){render();return}
  }
  if(!initial&&rev>=data.rev)return
@@ -878,6 +936,7 @@ function receive(data){
  const focusedSearch=document.activeElement?.matches('.search')
  const pos=$('.search')?.selectionStart
  board=data.board;rev=data.rev
+ if(initial)readRoute()
  render()
  if(previewing)$('[data-key=preview]')?.click()
  if(writing&&$('[name=msg]')){$('[name=msg]').focus({preventScroll:true});$('[name=msg]').setSelectionRange(start,end)}

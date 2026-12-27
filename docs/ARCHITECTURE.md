@@ -13,6 +13,12 @@ Only the owner can initialize `content/meta`, rename the planner, issue invitati
 change roles and remove members. Share lists both pending invitations and active members
 while the dialog is open. The copied URL is the origin with no token.
 
+Date links use a fragment such as `#/dates/42`. Static hosts receive the site
+path only. The app resolves the ID against the authorized dashboard after
+sign-in, including on refresh and browser history navigation. Copying a link
+omits query parameters and does not change permissions. Missing dates return
+to the list.
+
 The owner writes `invitations/{lowercaseEmail}` with a role of editor or viewer.
 On a denied initial read the app tries to accept the signed-in user's invitation.
 Rules require a verified Google identity matching the address. One transaction creates

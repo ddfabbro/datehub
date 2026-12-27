@@ -43,7 +43,7 @@ describe('dates and comments', () => {
   const board = items => ({ name: 'Plans', next: 10, items, catalog: [] })
   let app, receive, save
 
-  async function open(items, role = 'owner', displayName = 'Owner') {
+  async function open(items, role = 'owner', displayName = 'Owner', url) {
     save = vi.fn(async (before, after, rev) => ({ rev: rev + 1 }))
     let accountChanged
     vi.doMock('../../src/cloud.js', () => ({
@@ -56,10 +56,10 @@ describe('dates and comments', () => {
     vi.stubGlobal('confirm', () => true)
     vi.stubGlobal('scrollTo', vi.fn())
     vi.stubGlobal('requestAnimationFrame', vi.fn())
-    app = await loadApp('http://localhost:5000/')
+    app = await loadApp(url || 'http://localhost:5000/')
     accountChanged({ uid: 'one', email: 'owner@example.com', displayName })
     receive({ board: board(items), rev: 1, role })
-    app.querySelector('[data-key=dates]').click()
+    if (!url) app.querySelector('[data-key=dates]').click()
   }
   const click = key => app.querySelector(`[data-key="${key}"]`).click()
   const toast = () => document.querySelector('#toast').textContent
@@ -129,6 +129,65 @@ describe('dates and comments', () => {
     } finally {
       favicon.remove()
     }
+  })
+
+  it('opens a private link for a viewer and shares only the URL in its hosting folder', async () => {
+    const url = 'http://localhost:5000/plans/?as=viewer@example.com#/dates/4'
+    await open([row(4, 'Picnic', '')], 'viewer', 'Darya', url)
+    expect(app.querySelector('h2').textContent).toBe('Picnic')
+    expect(app.querySelector('[data-key=edit]')).toBeNull()
+    expect(app.querySelector('.issueTitle').textContent).not.toContain('#4')
+    expect(app.querySelector('.discussion aside').textContent).toContain('Not set')
+    expect(app.querySelectorAll('.threadActions button')).toHaveLength(1)
+    expect(app.querySelector('.threadActions [data-key=copyDate]').textContent).toBe('Copy link')
+    const writeText = vi.fn()
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    try {
+      click('copyDate')
+      expect(writeText).toHaveBeenCalledWith('http://localhost:5000/plans/#/dates/4')
+    } finally {
+      delete navigator.clipboard
+    }
+    click('copyDate')
+    expect(document.querySelector('#modal input').value).toBe('http://localhost:5000/plans/#/dates/4')
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('puts Copy link beside Edit in the title and keeps date details in the sidebar', async () => {
+    await open([row(3, 'Dinner', '2027-05-14', { end: '2027-05-16', author: 'Alex', opened: '2027-05-01', place: 'Lake <Como>' })])
+    click('open:3')
+    expect(app.querySelector('.summary').textContent).toContain('Alex opened on')
+    expect(app.querySelector('.summary').textContent).toContain('0 comments')
+    const facts = app.querySelectorAll('.discussion aside .fact')
+    expect(facts[0].textContent).toContain('When')
+    expect(facts[0].textContent).toContain('3 days · 2 nights')
+    expect(facts[1].textContent).toBe('LocationLake <Como>')
+    const actions = app.querySelector('.issueTitle .threadActions')
+    expect(actions.previousElementSibling.textContent).toBe('Dinner')
+    expect(Array.from(actions.children, b => [b.dataset.key, b.textContent])).toEqual([
+      ['edit', 'Edit'], ['copyDate', 'Copy link'],
+    ])
+    expect(app.querySelector('.issue > :first-child').classList.contains('issueTitle')).toBe(true)
+  })
+
+  it('supports real links and browser back and forward', async () => {
+    await open([row(1, 'Picnic', '')])
+    expect(app.querySelector('.listTitle').hash).toBe('#/dates/1')
+    click('open:1')
+    expect(location.hash).toBe('#/dates/1')
+    history.back()
+    await vi.waitFor(() => expect(titles()).toEqual(['Picnic']))
+    history.forward()
+    await vi.waitFor(() => expect(app.querySelector('h2').textContent).toBe('Picnic'))
+    receive({ board: board([]), rev: 2, role: 'owner' })
+    expect(location.hash).toBe('#/dates')
+    expect(toast()).toContain('no longer available')
+  })
+
+  it('rejects invalid date links and never opens an unrelated date', async () => {
+    await open([row(1, 'Picnic', '')], 'editor', 'Owner', 'http://localhost:5000/#/dates/1x')
+    expect(location.hash).toBe('#/dates')
+    expect(app.querySelector('.thread')).toBeNull()
   })
 
   it('lists the latest date first, ideas last, without numbers or sort controls', async () => {
@@ -262,6 +321,28 @@ describe('sign-in', () => {
 })
 
 describe('personal dashboard', () => {
+  it('waits for access and keeps the date link through an account switch', async () => {
+    let accountChanged, receive, fail
+    vi.doMock('../../src/cloud.js', () => ({
+      observe: cb => { accountChanged = cb },
+      subscribe: async (_, next, error) => { receive = next; fail = error },
+      emulated: false, stop: vi.fn(), explain: () => 'Access denied.',
+    }))
+    const app = await loadApp('http://localhost:5000/planner/#/dates/42')
+    accountChanged(null)
+    expect(app.textContent).toContain('Sign in with Google')
+    accountChanged({ uid: 'denied', email: 'other@example.com' })
+    fail({ code: 'permission-denied' })
+    expect(app.textContent).toContain('Switch Google account')
+    expect(app.querySelector('.thread')).toBeNull()
+    expect(location.hash).toBe('#/dates/42')
+    accountChanged({ uid: 'allowed', email: 'viewer@example.com' })
+    const date = { id: 42, title: 'Dinner', date: '', s: 0, place: '', coords: '', labels: '', desc: '', comments: [] }
+    receive({ board: { name: 'Plans', next: 43, items: [date] }, rev: 1, role: 'viewer' })
+    expect(app.querySelector('.issue h2').textContent).toBe('Dinner')
+    expect(app.querySelector('[data-key=edit]')).toBeNull()
+  })
+
   it('opens only through Google and follows the current role', async () => {
     let accountChanged, receive, fail, updateSharing
     const login = vi.fn()
@@ -276,6 +357,7 @@ describe('personal dashboard', () => {
       emulated: false, login, stop: vi.fn(), explain: () => 'Access denied.',
     }))
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+    vi.stubGlobal('scrollTo', vi.fn())
     const app = await loadApp('http://localhost:5000/')
     accountChanged(null)
     expect(app.textContent).toContain('Sign in with Google')

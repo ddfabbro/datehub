@@ -24,6 +24,12 @@ small group. The site itself is static, so you can host it anywhere.
 - Backup and restore as a JSON file
 - Light and dark themes
 
+## Private date links
+
+Open a date and choose **Copy link** to copy its private link. A link such as `#/dates/42` opens that thread
+after sign-in. It grants no access. An invitation gives access to the entire
+dashboard.
+
 ## Run it on your machine
 
 You need:
