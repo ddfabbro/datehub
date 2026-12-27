@@ -20,6 +20,7 @@ small group. The site itself is static, so you can host it anywhere.
 - Map of all your places
 - Comments (Markdown) and emoji reactions
 - Sharing by invitation, as viewer or editor
+- Optional [MCP server](docs/MCP.md) for AI assistants to find, read, add and edit dates with your permissions
 - Backup and restore as a JSON file
 - Light and dark themes
 
