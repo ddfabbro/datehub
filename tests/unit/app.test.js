@@ -77,6 +77,18 @@ describe('dates and comments', () => {
     app.querySelector('#comment').requestSubmit()
   }
 
+  it('keeps the icon-only header logo inert and preserves custom planner names', async () => {
+    await open([])
+    const logo = app.querySelector('header img[alt="Datehub"]')
+    expect(logo.getAttribute('src')).toBe('./favicon.svg')
+    expect(logo.closest('a, button, [data-key]')).toBeNull()
+    expect(app.querySelector('header').textContent).not.toContain('Datehub')
+    logo.click()
+    expect(app.querySelector('#rows')).not.toBeNull()
+    click('home')
+    expect(app.querySelector('.dashTitle h2').textContent).toBe('Plans')
+  })
+
   it('lists the latest date first, ideas last, without numbers or sort controls', async () => {
     await open([row(4, 'Idea', ''), row(3, 'Old', '2025-01-01'), row(2, 'Later', '2027-05-01'), row(1, 'Soon', '2027-01-01')])
     expect(titles()).toEqual(['Later', 'Soon', 'Old', 'Idea'])
