@@ -80,6 +80,7 @@ sign-in and data. See [docs/HOSTING.md](docs/HOSTING.md).
 ## More documentation
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how it works, access rules and limits
+- [docs/MCP.md](docs/MCP.md): use your planner from an AI assistant
 - [CHANGELOG.md](CHANGELOG.md): what changed in each release
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to send a change
 - [SECURITY.md](SECURITY.md): how to report a security problem

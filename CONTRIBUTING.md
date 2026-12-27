@@ -12,7 +12,7 @@ Thanks for helping improve Datehub. Please follow the [code of conduct](CODE_OF_
    npm run build
    npm test
    npm run deps:check
-   npm run test:rules   # if you touched firestore.rules or src/cloud.js
+   npm run test:rules   # if you touched firestore.rules, src/cloud.js, src/store.js or mcp/
    ```
 
 4. Open a pull request against `main` and fill in the template. Include screenshots for visible changes.
@@ -34,7 +34,10 @@ Leave the `version` in `package.json` unchanged unless you're preparing a releas
 ├── src/                    App source, bundled by esbuild
 │   ├── app.js              UI, routing and rendering
 │   ├── backup.js           Dashboard data validation
-│   └── cloud.js            Google sign-in, session and Firestore reads and writes
+│   ├── cloud.js            Google sign-in, session and Firestore reads and writes
+│   ├── dates.js            Date logic shared with the MCP server
+│   └── store.js            Saving, shared with the MCP server
+├── mcp/                    Online MCP server for AI assistants
 ├── public/                 The static site, served by any web host
 │   ├── index.html          Page shell with inlined vendor libraries (Lucide, markdown-it, MapLibre)
 │   ├── styles.css
@@ -56,7 +59,7 @@ Leave the `version` in `package.json` unchanged unless you're preparing a releas
 ## Code style
 
 - The app is plain JavaScript (ES modules) with no framework. `src/app.js` and `src/cloud.js` use a compact style: one-space indentation, few semicolons and short names. Match the style of the code around your change rather than reformatting it.
-- Keep `src/cloud.js` the only module that talks to Firebase.
+- In the app, keep `src/cloud.js` the only module that talks to Firebase. The MCP server does so in `mcp/planner.js`.
 - Don't commit `public/app.bundle.js`. CI builds it.
 - Escape user-provided text before you put it in HTML (`esc()` in `src/app.js`).
 

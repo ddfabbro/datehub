@@ -1,0 +1,184 @@
+// Reads and changes the planner as the signed-in user. firestore.rules decides what is allowed.
+import { deleteApp, initializeServerApp } from 'firebase/app'
+import { connectAuthEmulator, inMemoryPersistence, initializeAuth } from 'firebase/auth'
+import { collection, connectFirestoreEmulator, doc, documentId, getDocs, getFirestore, query, runTransaction, setLogLevel, where } from 'firebase/firestore/lite'
+import { valid } from '../src/backup.js'
+import { addDate, compareDates, finish, key, nights, point, recordEdit, shiftDay, states, toDay } from '../src/dates.js'
+import { readBoard, saveBoard } from '../src/store.js'
+
+export const STATUSES = states.map(s => s.toLowerCase())
+
+// Firebase logs whole requests when they fail, and those contain people's dates.
+setLogLevel('silent')
+
+/** Works out the stored fields after a change, with the same limits as the app's form. */
+export function applyChanges(date, input, today = key(new Date())) {
+  for (const field of ['date', 'end_date']) {
+    const value = input[field]
+    if (value && key(toDay(value)) !== value) {
+      throw new Error(`${field} is not a real day. Use YYYY-MM-DD.`)
+    }
+  }
+  const s = input.status ? STATUSES.indexOf(input.status) : input.date && date.s === 0 ? 1 : date.s
+  const next = {
+    title: (input.title ?? date.title).trim(),
+    s,
+    date: '',
+    end: '',
+    place: (input.place ?? date.place).trim(),
+    coords: (input.coordinates ?? date.coords).trim(),
+    desc: (input.description ?? date.desc).trim(),
+    labels: date.labels,
+  }
+  if (!next.title) throw new Error('A date needs a title.')
+  if (next.coords && !point(next.coords)) throw new Error('coordinates must be "latitude, longitude", such as "35.67, 139.69".')
+  if (s === 0) {
+    if (input.date || input.end_date) throw new Error('Backlog ideas have no date. Use status "scheduled" or leave the date out.')
+    return next
+  }
+  next.date = input.date ?? date.date
+  if (!next.date) throw new Error(`A ${STATUSES[s]} date needs a date.`)
+  if (input.end_date !== undefined) next.end = input.end_date
+  else if (date.end) {
+    // Moving a trip keeps its length.
+    next.end = shiftDay(date.end, nights(date.date, next.date))
+  }
+  if (next.end && next.end <= next.date) throw new Error('end_date must be after date.')
+  if (s === 2 && finish(next) > today) throw new Error('A completed date must be today or earlier. Give the day it took place.')
+  return next
+}
+
+const summary = t => ({
+  id: t.id,
+  title: t.title,
+  status: STATUSES[t.s],
+  ...(t.date && { date: t.date }),
+  ...(t.end && { end_date: t.end }),
+  ...(t.place && { place: t.place }),
+})
+
+const details = t => ({
+  ...summary(t),
+  ...(t.coords && { coordinates: t.coords }),
+  description: t.desc,
+  ...(t.author && { added_by: t.author }),
+  ...(t.opened && { added_on: t.opened }),
+  comments: t.comments.map(c => ({ by: c.author, at: c.at || c.date, text: c.msg })),
+  history: (t.history || []).map(h => ({ by: h.by, on: h.day, change: h.message })),
+})
+
+export function filterDates(items, { status, from, to, search } = {}) {
+  const words = (search ?? '').toLowerCase().split(/\s+/).filter(Boolean)
+  return items
+    .filter(t => {
+      if (status && STATUSES[t.s] !== status) return false
+      if ((from || to) && !t.date) return false
+      if ((from && finish(t) < from) || (to && t.date > to)) return false
+      const text = [t.title, t.place, t.labels, t.desc, t.author].join(' ').toLowerCase()
+      return words.every(w => text.includes(w))
+    })
+    .sort(compareDates)
+}
+
+export function explain(error) {
+  const code = error?.code || ''
+  if (code === 'permission-denied') {
+    return 'Access denied. Viewers cannot change dates. If you were just invited, open Datehub in your browser and sign in there once.'
+  }
+  if (code === 'unavailable' || code === 'auth/network-request-failed') return 'Could not reach Firebase. Check your connection.'
+  return error?.message || 'Something went wrong.'
+}
+
+// One change at a time, so requests that arrive together don't compete.
+let queue = Promise.resolve()
+
+/** Opens the planner as the user of a Firebase ID token. Close it after use. */
+export async function openPlanner(settings, idToken) {
+  const { emulator, projectId, apiKey } = settings
+  const app = initializeServerApp({ projectId, apiKey, authDomain: `${projectId}.firebaseapp.com` }, { authIdToken: idToken })
+  // Firebase reuses a session when a short hash of the token matches. Never use someone else's.
+  if (app.settings.authIdToken !== idToken) {
+    await deleteApp(app)
+    throw new Error('Datehub is busy. Try again.')
+  }
+  const auth = initializeAuth(app, { persistence: inMemoryPersistence })
+  const db = getFirestore(app)
+  if (emulator) {
+    connectAuthEmulator(auth, `http://${emulator.auth}`, { disableWarnings: true })
+    const [host, port] = emulator.firestore.split(':')
+    connectFirestoreEmulator(db, host, Number(port))
+  }
+  await auth.authStateReady()
+  if (!auth.currentUser) {
+    await deleteApp(app)
+    throw new Error('Your sign-in has ended. Connect Datehub again.')
+  }
+  const me = auth.currentUser.displayName || 'Member'
+  const content = collection(db, 'planners', 'main', 'content')
+
+  // Reads the given dates, or all of them. One query, so the dates belong to the revision that is read with them.
+  async function read(ids) {
+    const snap = await getDocs(ids ? query(content, where(documentId(), 'in', ['meta', ...ids.map(String)])) : content)
+    const planner = readBoard(snap.docs.map(d => [d.id, d.data()]))
+    if (!planner) throw new Error('This planner is empty. Open Datehub in your browser as the owner first.')
+    if (!valid(planner.board)) throw new Error('This planner contains invalid date data.')
+    return planner
+  }
+  const find = (board, id) => {
+    const date = board.items.find(t => t.id === id)
+    if (!date) throw new Error(`There is no date with id ${id}. Use list_dates to find it.`)
+    return date
+  }
+
+  // When someone else saves first, apply the change to their version.
+  function change(ids, fn) {
+    const result = queue.then(async () => {
+      for (let attempt = 1; ; attempt++) {
+        const { board, rev } = await read(ids)
+        const draft = structuredClone(board)
+        const { date, unchanged } = fn(draft)
+        if (unchanged) return details(date)
+        if (!valid(draft)) throw new Error('That change would make the planner invalid.')
+        try {
+          await saveBoard({ db, content, doc, runTransaction }, board, draft, rev)
+          return details(date)
+        } catch (error) {
+          if (error.code !== 'conflict' || attempt === 3) throw error
+        }
+      }
+    })
+    queue = result.catch(() => {})
+    return result
+  }
+
+  return {
+    close: () => deleteApp(app),
+    /** Fails when this person has no access. */
+    check: () => read([]),
+    async list(filters = {}) {
+      const { board } = await read()
+      const found = filterDates(board.items, filters)
+      const limit = filters.limit ?? 50
+      return { planner: board.name, today: key(new Date()), total: found.length, dates: found.slice(0, limit).map(summary) }
+    },
+    async get(id) {
+      return details(find((await read([id])).board, id))
+    },
+    add(input) {
+      // Reads everything, so a wrong counter can't make the new date replace an existing one.
+      return change(undefined, board => {
+        const blank = { title: '', s: 0, date: '', place: '', coords: '', desc: '', labels: '' }
+        return { date: find(board, addDate(board, applyChanges(blank, input), me)) }
+      })
+    },
+    edit(id, input) {
+      return change([id], board => {
+        const date = find(board, id)
+        const next = applyChanges(date, input)
+        if (Object.keys(next).every(k => (date[k] || '') === (next[k] || ''))) return { date, unchanged: true }
+        recordEdit(date, next, me)
+        return { date: Object.assign(date, next) }
+      })
+    },
+  }
+}

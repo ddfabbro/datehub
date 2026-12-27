@@ -1,5 +1,6 @@
 import { valid } from './backup.js'
 import * as cloud from './cloud.js'
+import {states,limits,pad,key,fmt,toDay,shiftDay,finish,duration,rangeText,compareDates,point,record,recordEdit,addDate} from './dates.js'
 // Safari may ignore the viewport zoom limits. Keep single-finger scrolling available.
 document.addEventListener('gesturestart',event=>event.preventDefault(),{passive:false})
 document.addEventListener('touchmove',event=>{
@@ -13,10 +14,8 @@ const paint=()=>lucide.createIcons({attrs:{width:17,height:17}})
 let timer
 function say(s){toast.textContent=s;clearTimeout(timer);timer=setTimeout(()=>toast.textContent='',4200)}
 function popup(title,body){modal.innerHTML=`<div class="pickerTitle flex"><h3 id="popupTitle">${title}</h3>${btn('close',icon('x'),'','Close')}</div>${body}`;modal.setAttribute('aria-labelledby','popupTitle');modal.showModal();paint()}
-const pad=n=>String(n).padStart(2,'0'),key=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())
 const now=new Date(),today=key(now)
-const fmt=(d,options={month:'short',day:'numeric',year:'numeric'})=>d?new Date(d+'T12:00').toLocaleDateString('en-US',options):'No date yet'
-const states=['Backlog','Scheduled','Completed'],icons=['circle-dashed','calendar-days','circle-check'],colors=['#657b83','var(--statusInk)','var(--statusInk)']
+const icons=['circle-dashed','calendar-days','circle-check'],colors=['#657b83','var(--statusInk)','var(--statusInk)']
 
 const store=localStorage
 let me='',map,rev=0,saving=0,session=0,account=null,role=''
@@ -72,8 +71,6 @@ function applyTheme(){
 applyTheme()
 const linked={day:'',id:null,expanded:false,}
 const shortMonth=d=>d.toLocaleDateString('en-US',{month:'short'})
-const toDay=k=>new Date(k+'T12:00')
-function shiftDay(k,n){const d=toDay(k);d.setDate(d.getDate()+n);return key(d)}
 const weekOf=k=>shiftDay(k,-toDay(k).getDay())
 function upcoming(){return board.items.filter(t=>t.s===1&&finish(t)>=today).sort((a,b)=>a.date.localeCompare(b.date))[0]}
 function focused(){
@@ -240,10 +237,6 @@ function matchesSearch(t,terms){
  }
  })
 }
-// Latest first. Ideas without a date go last.
-function compareDates(a,b){
- return Number(!a.date)-Number(!b.date)||b.date.localeCompare(a.date)||b.id-a.id
-}
 const listCount=n=>'<span class="count">'+n+'</span>'
 function filterButton(k,text,pressed,cls='',name='',attrs=''){
  return btn(k,text,cls,name,'aria-pressed="'+pressed+'" '+attrs)
@@ -294,18 +287,6 @@ md.renderer.rules.link_open=(tokens,i,o,env,renderer)=>{
  return renderer.renderToken(tokens,i,o)
 }
 const drafts=new Map()
-function record(t,message){
- ;(t.history??=[]).push({by:me,day:key(new Date()),message,after:t.comments.length})
-}
-function recordEdit(t,a){
- if(a.s!==t.s||t.date!==a.date||(t.end||'')!==a.end){
- const when=rangeText(a)
- record(t,a.s===0?'moved this to Backlog':a.s===2?'marked this completed for '+when:(t.s===1?'rescheduled this for ':'scheduled this for ')+when)
- }
- if(a.desc!==t.desc)record(t,'edited the description')
- if(a.title!==t.title)record(t,'renamed this from “'+t.title+'”')
- if(a.place!==t.place||a.coords!==t.coords)record(t,'updated the location')
-}
 function reactBar(post,index){
  return `<div class="flex wrap reactions">${viewOnly?'':btn('pick:'+index,icon('smile-plus'),'','Add reaction')}${emoji.map((x,i)=>{
  const names=post.reactions?.[x]||[],mine=names.includes(me)
@@ -347,28 +328,19 @@ function detail(t){
 // Older comments have a day but no time.
 const stampText=c=>c.at?new Date(c.at).toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'}):fmt(c.date)
 const canDelete=c=>!viewOnly&&(role==='owner'||c.author===me)
-const finish=t=>t.end||t.date
 const onDay=k=>board.items.filter(t=>t.s&&t.date<=k&&finish(t)>=k).sort(compareDates)
-function duration(a,b){
- const nights=(Date.parse(b)-Date.parse(a))/86400000
- return nights>0?(nights+1)+' days · '+nights+(nights===1?' night':' nights'):''
-}
-function rangeText(t){
- if(!t.end)return fmt(t.date)
- return fmt(t.date,t.date.slice(0,4)===t.end.slice(0,4)?{month:'short',day:'numeric'}:undefined)+' – '+fmt(t.end)+' · '+duration(t.date,t.end)
-}
 function editor(t){
  return `<div class="sheet"><h2>${t.id?'Edit date':'New date'}</h2><form class="box form" id="editor">
- <label>Name<input required maxlength="120" name="title" value="${esc(t.title)}" placeholder="What should we do?"></label>
+ <label>Name<input required maxlength="${limits.title}" name="title" value="${esc(t.title)}" placeholder="What should we do?"></label>
  <div class="statusGroup"><span id="statusLabel">Status</span><div role="group" aria-labelledby="statusLabel" class="segments">${states.map((s,i)=>`<button type="button" data-key="status:${i}" aria-pressed="${i===t.s}">${icon(icons[i])}${s}</button>`).join('')}</div></div>
  <input type="hidden" name="s" value="${t.s}">
  <div class="timing"><div class="flex"><label class="multi"><input id="multi" type="checkbox" ${t.end?'checked':''}>Multi-day</label><span class="push" id="duration" aria-live="polite"></span></div>
  <div class="pairs"><div class="dateField"><span id="startLabel">Date</span><input type="hidden" name="date" value="${esc(t.date)}"><button type="button" id="dateButton" aria-haspopup="dialog" aria-labelledby="startLabel dateValue">${icon('calendar-days')}<span id="dateValue"></span>${icon('chevron-down')}</button></div>
  <div class="dateField" id="endField"><span id="endLabel">End date</span><input type="hidden" name="end" value="${esc(t.end)}"><button type="button" id="endButton" aria-haspopup="dialog" aria-labelledby="endLabel endValue">${icon('calendar-days')}<span id="endValue"></span>${icon('chevron-down')}</button></div></div></div>
- <div class="pairs"><label>Location<span class="decor">${icon('map-pin')}<input maxlength="160" name="place" value="${esc(t.place)}" placeholder="Our favorite lookout"></span></label>
- <label>Coordinates (optional)<span class="decor">${icon('crosshair')}<input name="coords" maxlength="60" value="${esc(t.coords)}" placeholder="Latitude, longitude"></span></label></div>
+ <div class="pairs"><label>Location<span class="decor">${icon('map-pin')}<input maxlength="${limits.place}" name="place" value="${esc(t.place)}" placeholder="Our favorite lookout"></span></label>
+ <label>Coordinates (optional)<span class="decor">${icon('crosshair')}<input name="coords" maxlength="${limits.coords}" value="${esc(t.coords)}" placeholder="Latitude, longitude"></span></label></div>
 
- <label>Description<textarea maxlength="8000" rows="4" name="desc" placeholder="Add plans, links, or notes…">${esc(t.desc)}</textarea></label>
+ <label>Description<textarea maxlength="${limits.desc}" rows="4" name="desc" placeholder="Add plans, links, or notes…">${esc(t.desc)}</textarea></label>
  <footer class="flex">${t.id?btn('delete','Delete','danger'):''}${btn(t.id?'detail':back,'Cancel','act push')}<button class="primary">${t.id?'Save changes':'Create date'}</button></footer></form></div>`
 }
 function scheduleFields(){
@@ -526,13 +498,6 @@ function render(){
  positionGraph()
  if($('#live'))loadMap($('#live'))
  if(page==='editor')setupEditor();else queueMicrotask(flush)
-}
-function point(s){
- if(!s)return
- const parts=s.split(',')
- if(parts.length!==2||parts.some(x=>!x.trim()||!Number.isFinite(+x)))return
- const [lat,lng]=parts.map(Number)
- if(Math.abs(lat)<=90&&Math.abs(lng)<=180)return [lng,lat]
 }
 function solarMap(){
  const shade=(day,night)=>dark?night:day
@@ -785,7 +750,7 @@ document.addEventListener('click',async e=>{
  if(k==='edit'){draft={...current()};navigate('editor')}
  if(page==='dates'&&['filter','clearList'].includes(k))listAction(k,n)
  if(k==='delete'&&confirm('Delete this date and its comments?'))change(d=>d.items=d.items.filter(t=>t.id!==selected),()=>{page=back;scrollTo(0,0)})
- if(k==='done'&&current()?.s===1){if(finish(current())>today&&!confirm('Mark this date completed today instead of on its future date?'))return;change((d,t)=>{t.s=2;if(t.date>today)t.date=today;if(t.end>=today)t.end=t.date===today?'':today;record(t,'marked this completed for '+rangeText(t))})}
+ if(k==='done'&&current()?.s===1){if(finish(current())>today&&!confirm('Mark this date completed today instead of on its future date?'))return;change((d,t)=>{t.s=2;if(t.date>today)t.date=today;if(t.end>=today)t.end=t.date===today?'':today;record(t,'marked this completed for '+rangeText(t),me)})}
 
  if(k==='uncomment'&&canDelete(current().comments[n])&&confirm('Delete this comment?'))change((d,t)=>{
   t.comments.splice(n,1)
@@ -880,8 +845,8 @@ document.addEventListener('submit',async e=>{
   ;({board,rev}=pending);pending=null
  }
  change((d,t)=>{
- if(draft.id){recordEdit(t,a);Object.assign(t,a);saved=t.id}
- else{saved=d.next++;d.items.unshift({...a,id:saved,author:me,opened:key(new Date()),comments:[]})}
+ if(draft.id){recordEdit(t,a,me);Object.assign(t,a);saved=t.id}
+ else saved=addDate(d,a,me)
  },()=>{selected=saved;page='detail';if(!form.id)clearList();scrollTo(0,0)},
  ()=>{draft={...form,...a};selected=form.id;page='editor'})
  }

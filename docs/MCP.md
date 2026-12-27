@@ -1,0 +1,70 @@
+# Use Datehub from an AI assistant
+
+The MCP server lets an assistant, such as Claude or Codex, read your planner, add dates and edit them. It's optional and runs online next to your site. Each person signs in with their own Google account, and `firestore.rules` gives the assistant the same access that person has in the app.
+
+| Tool         | What it does                                              |
+| ------------ | --------------------------------------------------------- |
+| `list_dates` | Finds dates by status, days or words                      |
+| `get_date`   | Shows one date with its description, comments and history |
+| `add_date`   | Adds an idea or a scheduled date                          |
+| `edit_date`  | Changes the fields you ask for                            |
+
+It has no tool to delete dates, comment, share the planner or change settings, and asks assistants not to do that another way. An assistant that can control your browser or computer could still try, so read what it asks you to approve. The dates it reads are sent to the assistant you use.
+
+## Connect your assistant
+
+Your address is the server's address followed by `/mcp`. You must have opened the planner in your browser once.
+
+- **Claude** (web, desktop and phone): add a custom connector with the address in Claude's connector settings.
+- **ChatGPT:** at [chatgpt.com/plugins](https://chatgpt.com/plugins), select **+** and **Add custom MCP server**. Enter the address, keep OAuth, and create it as a plugin. Not every account has this option.
+- **Claude Code:** `claude mcp add --scope user --transport http datehub https://mcp.example.com/mcp`, then sign in from `/mcp`.
+- **Codex:** `codex mcp add datehub --url https://mcp.example.com/mcp`
+
+## Host the server
+
+You need a working Datehub ([HOSTING.md](HOSTING.md)) and a host that runs Node.js 24 behind HTTPS.
+
+### 1. Allow the server to use Google sign-in
+
+In the [Google Cloud console](https://console.cloud.google.com/auth/clients), select your Firebase project and open the web client that Firebase created. Add `https://mcp.example.com/callback` to its authorized redirect URIs, and copy its client ID and secret.
+
+### 2. Set the environment variables
+
+| Variable               | Value                                                              |
+| ---------------------- | ------------------------------------------------------------------ |
+| `DATEHUB_MCP_URL`      | The server's address without a path, such as `https://mcp.example.com` |
+| `DATEHUB_MCP_KEY`      | **Secret.** 32 random bytes in base64: `openssl rand -base64 32`   |
+| `GOOGLE_CLIENT_ID`     | From step 1                                                        |
+| `GOOGLE_CLIENT_SECRET` | **Secret.** From step 1                                            |
+| `DATEHUB_PROJECT_ID`   | `projectId` of your Firebase web configuration                     |
+| `DATEHUB_API_KEY`      | `apiKey` of your Firebase web configuration                        |
+| `DATEHUB_MCP_APPS`     | Optional. Websites that may connect, separated by commas: a domain, or a domain and the exact path it returns to. Claude and ChatGPT by default. Programs on a person's own computer can always ask. |
+| `PORT`                 | Optional. `8787` by default                                        |
+
+Keep the two secrets in your host's secret storage, not in files. If the API key is limited to your website's address, the server can't use it.
+
+### 3. Run it
+
+Use the `mcp` folder of a release's `datehub-X.Y.Z.tar.gz`, or build `dist/mcp/server.mjs` with `npm run build:mcp`. It's one file without other packages:
+
+```sh
+node server.mjs
+```
+
+It works on services that start on demand, such as Cloud Run. Allow public access, because the server does its own sign-in, and **run at most one instance**: sign-in codes are only guaranteed to work once within the same instance.
+
+## Security
+
+- The server stores nothing and has no admin access. What it needs is encrypted with `DATEHUB_MCP_KEY` inside the tokens that each AI app keeps.
+- Removing someone in Datehub ends the access of their assistant at once.
+- Disconnecting an app makes it forget its token, but the server can't cancel a single token. A sign-in ends after 30 days without use, and after 90 days in any case. If one may have leaked, or the key has, change `DATEHUB_MCP_KEY`: everyone has to connect again.
+
+## Try it on your machine
+
+With `npm start` running, open a second terminal. This uses the test planner, and signs in as `test@example.com` without a password. It only accepts connections from your computer.
+
+```sh
+npm run start:mcp
+```
+
+The address is `http://127.0.0.1:8787/mcp`.

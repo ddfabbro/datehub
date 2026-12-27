@@ -45,8 +45,9 @@ any changes to cloud access or rules.
 
 ## Using another backend
 
-Firebase is the only supported backend. `src/cloud.js` is the only module that talks to
-it, so another backend means replacing that file and keeping its exports:
+Firebase is the only supported backend. In the app, `src/cloud.js` is the only module that talks to
+it, so another backend means replacing that file and keeping its exports. The optional
+[MCP server](MCP.md) has its own connection in `mcp/planner.js`.
 
 | Export | Purpose |
 | --- | --- |
