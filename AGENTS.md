@@ -11,7 +11,7 @@ DateHub is a static single-page date planner. Any web host can serve `public/`, 
 | Task                         | Command               | Notes                                          |
 | ---------------------------- | --------------------- | ---------------------------------------------- |
 | Install                      | `npm ci`              | Node 24.22.3+ (`.nvmrc`), npm 11.19+. Never `npm install` without a reason: it can rewrite the lockfile. |
-| Build                        | `npm run build`       | `src/app.js` → `public/app.bundle.js` (git-ignored) |
+| Build                        | `npm run build`       | `public/app.bundle.js`, `public/app.bundle.css` and `public/licenses.json` (git-ignored) |
 | Build the MCP server         | `npm run build:mcp`   | `mcp/main.js` → `dist/mcp/server.mjs` (git-ignored) |
 | Run the MCP server locally   | `npm run start:mcp`   | Needs `npm start` running. Long-running.       |
 | Build the release file       | `npm run package`     | Site and MCP server in one archive in `dist/release/` |
@@ -25,14 +25,14 @@ Run `npm run build && npm test` after every change. Also run `npm run test:rules
 
 ## Layout
 
-- `scripts/build.mjs` bundles the app. Without DATEHUB_WEB_CONFIG the result supports only the emulators. `scripts/configure.mjs` adds the Firebase settings to a bundle, also in a released site. `scripts/package.mjs` packs the release file, which never contains settings. `scripts/web-config.mjs` validates that configuration and the domains in DATEHUB_DOMAINS.
+- `scripts/build.mjs` bundles the app. `scripts/licenses.mjs` generates the license inventory from esbuild metadata, installed npm packages and MapLibre’s source maps. See docs/ARCHITECTURE.md for license checks. Without DATEHUB_WEB_CONFIG the result supports only the emulators. `scripts/configure.mjs` adds the Firebase settings to a bundle, also in a released site. `scripts/package.mjs` packs the release file, which never contains settings. `scripts/web-config.mjs` validates that configuration and the domains in DATEHUB_DOMAINS.
 - `src/cloud.js`: the only Firebase module in the app (environment detection, Google auth, reads, transactional saves).
 - `src/backup.js`: shared dashboard validation. `tests/rules/restore.js` tests an import on demo-datehub. To test a real backup, set `DATEHUB_REHEARSAL_FILE` to its path, outside Git. It is only loaded into the emulators.
 - `src/dates.js` and `src/store.js`: date logic and transactional saves shared by the app and the MCP server. Keep browser and Firebase imports out of them.
 - `mcp/`: online MCP server ([docs/MCP.md](docs/MCP.md)). `oauth.js` signs in AI apps, `planner.js` reads and writes as the user, `server.js` defines the tools, `app.js` answers the requests and `main.js` starts it. It must not get tools that delete, share or change settings unless the user asks, or credentials that bypass `firestore.rules`. Never log tokens or dates.
-- `src/app.js`: UI, account state, navigation, rendering. It expects the `lucide` and `markdownit` globals that `public/index.html` inlines.
-- `public/index.html`: page shell with inlined vendor libraries. It's about 1.5 MB, so don't read it whole: search it instead.
-- `tests/unit/`: Vitest tests. `app.test.js` uses jsdom and stubs the vendor globals.
+- `src/app.js`: UI, account state, navigation, rendering. It imports Lucide, markdown-it, MapLibre GL JS and the MapLibre stylesheet from npm.
+- `public/index.html`: page shell with relative links to the generated bundles and app styles.
+- `tests/unit/`: Vitest tests. `app.test.js` uses jsdom and mocks MapLibre.
 - `tests/rules/`: emulator tests for Google access, invitations, roles and denied paths.
 - `scripts/prepare-auth.mjs` renders the owner into the rules and the Google provider configuration. With `--emulator` it writes separate files, with `test@example.com` as the owner, for `npm start` and the rules tests. Never commit or deploy those files.
 - `scripts/release-info.mjs`: release planner used by CI. Unit-tested.
@@ -48,7 +48,7 @@ Run `npm run build && npm test` after every change. Also run `npm run test:rules
 - **Match the existing code style** in `src/`: compact, one-space indentation, few semicolons. Don't reformat or restyle code you aren't changing. New tooling files (tests, scripts, configs) use conventional formatting.
 - **Escape user content** with `esc()` before inserting it into HTML.
 - **Pin everything.** Add npm packages with exact versions (`.npmrc` sets `save-exact`), commit the lockfile, and pin GitHub Actions to a full commit SHA with a `# vX.Y.Z` comment. Never add a dependency the task doesn't need. If a new or updated package has an install script, don't approve it yourself: report it to the user, who reviews it and adds the exact `name@version` to `allowScripts` in `package.json`. `npm run deps:check` must pass.
-- Don't commit `public/app.bundle.js`, `.firebase/` or any credentials.
+- Don't commit `public/app.bundle.js`, `public/app.bundle.css`, `public/licenses.json`, `.firebase/` or any credentials.
 - Use the `demo-datehub` project for anything local. Never point tests or local scripts at a live project.
 
 ## Pull requests
