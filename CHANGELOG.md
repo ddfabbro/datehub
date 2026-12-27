@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- Pinch on a phone to zoom only the map. The rest of the app stays in place.
+
 ## 0.3.0
 
 - Copy a private link to any date and send it to someone who has access. It opens that date after sign-in and doesn't give anyone access.
