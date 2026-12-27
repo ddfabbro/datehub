@@ -39,14 +39,17 @@ Leave the `version` in `package.json` unchanged unless you're preparing a releas
 │   └── store.js            Saving, shared with the MCP server
 ├── mcp/                    Online MCP server for AI assistants
 ├── public/                 The static site, served by any web host
-│   ├── index.html          Page shell with inlined vendor libraries (Lucide, markdown-it, MapLibre)
+│   ├── index.html          Page shell
 │   ├── styles.css
-│   └── app.bundle.js       Build output (git-ignored)
+│   ├── app.bundle.js       Generated JavaScript (git-ignored)
+│   ├── app.bundle.css      Generated MapLibre styles (git-ignored)
+│   └── licenses.json       Generated library inventory for About (git-ignored)
 ├── tests/
 │   ├── unit/               Vitest unit and DOM smoke tests
 │   └── rules/              Firestore rules tests (need the emulators)
 ├── scripts/
 │   ├── build.mjs           Bundles the app
+│   ├── licenses.mjs        Generates the browser license inventory and notices
 │   ├── prepare-auth.mjs    Renders the owner into the rules and auth configuration
 │   ├── check-deps.mjs      Dependency policy: exact versions, hashes, reviewed install scripts, SHA-pinned actions
 │   └── release-info.mjs    Validates stable releases
@@ -60,7 +63,7 @@ Leave the `version` in `package.json` unchanged unless you're preparing a releas
 
 - The app is plain JavaScript (ES modules) with no framework. `src/app.js` and `src/cloud.js` use a compact style: one-space indentation, few semicolons and short names. Match the style of the code around your change rather than reformatting it.
 - In the app, keep `src/cloud.js` the only module that talks to Firebase. The MCP server does so in `mcp/planner.js`.
-- Don't commit `public/app.bundle.js`. CI builds it.
+- Keep the generated bundles and license inventory out of Git. CI builds them.
 - Escape user-provided text before you put it in HTML (`esc()` in `src/app.js`).
 
 ## Tests

@@ -27,6 +27,46 @@ Display names label contributions but never authorize access. Membership changes
 `npm start` and the rules tests render the same rules template with that test owner.
 Use Java 25 or newer.
 
+## Browser licenses
+
+`npm run build` runs offline after dependency installation. `scripts/licenses.mjs`
+reads esbuild output metadata to find the installed npm packages contributing
+bytes to the site. Package versions and notices come from those package roots.
+Firebase notices combine SDK copyright headers with the Apache 2.0 terms.
+Development tools and the separate MCP bundle have their own dependency trees.
+
+The build writes the inventory to `public/licenses.json` for About DateHub.
+Identical notice texts are stored once. Different versions of the same library
+appear separately.
+
+### Updating browser libraries
+
+The app imports Lucide, markdown-it and MapLibre GL JS from npm. Esbuild
+emits MapLibre's stylesheet as `public/app.bundle.css`. Load it before
+`styles.css` so DateHub's map overrides take precedence.
+
+Normal builds stay offline. MapLibre ships precompiled JavaScript, so the
+generator compares sources in its map with installed files. It traces
+the nested style-spec map to identify modules retained in the final bundle.
+MapLibre and style-spec ship the same BSD terms and notices for Mapbox GL JS,
+glfx.js and d3-color. The generator checks their combined digest independent
+of section order, whitespace and MapLibre copyright years. This also handles
+style-spec packages declaring ISC while distributing BSD-3-Clause terms.
+The murmurhash-js notice comes from its README.
+
+A version bump alone needs no license review. Investigate changed terms,
+missing or unsupported maps and mismatched sources before accepting an update.
+Do not replace a digest without checking the revised notices.
+
+Firebase and Feather (via Lucide) omit full license
+texts. The build finds the standard Apache 2.0 and MIT terms in installed
+packages listed in the lockfile. It verifies SHA-256 digests after collapsing
+whitespace, then adds the original copyright lines. These source packages
+only supply text and do not enter the inventory unless shipped in the app.
+If no text matches, review the upstream terms before changing a digest.
+Recheck the copyright lines when updating these libraries. Run `npm run build`
+and `npm test` and inspect the generated inventory.
+
 ## Security rules
 
 The app runs only on the domains listed at build time (`DATEHUB_DOMAINS`, or the

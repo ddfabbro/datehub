@@ -1,3 +1,7 @@
+import {createIcons,icons as lucideIcons} from 'lucide'
+import markdownit from 'markdown-it'
+import maplibregl from 'maplibre-gl'
+import 'maplibre-gl/dist/maplibre-gl.css'
 import { valid } from './backup.js'
 import * as cloud from './cloud.js'
 import {states,limits,pad,key,fmt,toDay,shiftDay,finish,duration,rangeText,compareDates,point,record,recordEdit,addDate} from './dates.js'
@@ -10,7 +14,7 @@ const app=document.querySelector('#app'),modal=document.querySelector('#modal'),
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const icon=n=>`<i data-lucide="${n}" aria-hidden="true"></i>`
 const btn=(key,body,cls='',name='',attrs='')=>`<button type="button" data-key="${key}" class="${cls}" ${name?'title="'+esc(name)+'" aria-label="'+esc(name)+'"':''} ${attrs}>${body}</button>`
-const paint=()=>lucide.createIcons({attrs:{width:17,height:17}})
+const paint=()=>createIcons({icons:lucideIcons,attrs:{width:17,height:17}})
 let timer
 function say(s){toast.textContent=s;clearTimeout(timer);timer=setTimeout(()=>toast.textContent='',4200)}
 function popup(title,body){modal.innerHTML=`<div class="pickerTitle flex"><h3 id="popupTitle">${title}</h3>${btn('close',icon('x'),'','Close')}</div>${body}`;modal.setAttribute('aria-labelledby','popupTitle');modal.showModal();paint()}
@@ -282,7 +286,7 @@ function listAction(k,n){
 }
 
 const emoji=['❤️','👍','😍','🎉','😂','👀','🙌','😮']
-const md=window.markdownit({html:false,breaks:true,linkify:true}).disable('image')
+const md=markdownit({html:false,breaks:true,linkify:true}).disable('image')
 md.validateLink=url=>/^https?:\/\//i.test(url)
 md.renderer.rules.link_open=(tokens,i,o,env,renderer)=>{
  tokens[i].attrSet('target','_blank')

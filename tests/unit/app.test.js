@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+const maplibregl = vi.hoisted(() => ({}))
+vi.mock('maplibre-gl', () => ({ default: maplibregl }))
+
 // Smoke tests: load the real app bundle entry in a DOM and check the first screen.
 const listeners = []
 async function loadApp(url) {
@@ -10,15 +13,6 @@ async function loadApp(url) {
   localStorage.clear()
   document.body.innerHTML =
     '<div class="datehub" id="app"></div><dialog class="datehub" id="modal"></dialog><div id="toast" role="status"></div>'
-  // Vendor libraries that public/index.html normally inlines.
-  vi.stubGlobal('lucide', { createIcons: vi.fn() })
-  vi.stubGlobal('markdownit', () => ({
-    disable() {
-      return this
-    },
-    renderer: { rules: {} },
-    render: text => text,
-  }))
   vi.resetModules()
   const spies = [document, window].map(target => {
     const add = target.addEventListener.bind(target)

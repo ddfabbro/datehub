@@ -29,6 +29,7 @@ describe('web configuration', () => {
 
 it('loads page assets relative to the page, so any folder works', () => {
   const html = readFileSync('public/index.html', 'utf8')
+  expect(html).toContain('href="app.bundle.css"')
   expect(html).toContain('href="styles.css"')
   expect(html).toContain('src="app.bundle.js"')
 })
