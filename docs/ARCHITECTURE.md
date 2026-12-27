@@ -75,6 +75,13 @@ If no text matches, review the upstream terms before changing a digest.
 Recheck the copyright lines when updating these libraries. Run `npm run build`
 and `npm test` and inspect the generated inventory.
 
+## Map
+
+The browser applies the MapLibre style in `src/map-style.js` to OpenFreeMap
+vector tiles. Both themes use the same source. Labels and points of interest
+depend on the zoom level and available features. Planner pins remain separate
+DOM markers above the basemap.
+
 ## Security rules
 
 The app runs only on the domains listed at build time (`DATEHUB_DOMAINS`, or the

@@ -36,6 +36,7 @@ Leave the `version` in `package.json` unchanged unless you're preparing a releas
 │   ├── backup.js           Dashboard data validation
 │   ├── cloud.js            Google sign-in, session and Firestore reads and writes
 │   ├── dates.js            Date logic shared with the MCP server
+│   ├── map-style.js        Map colors, layers and zoom levels
 │   └── store.js            Saving, shared with the MCP server
 ├── mcp/                    Online MCP server for AI assistants
 ├── public/                 The static site, served by any web host
