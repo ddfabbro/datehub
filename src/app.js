@@ -2,14 +2,10 @@ import {createIcons,icons as lucideIcons} from 'lucide'
 import markdownit from 'markdown-it'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
+import {mapStyle} from './map-style.js'
 import { valid } from './backup.js'
 import * as cloud from './cloud.js'
 import {states,limits,pad,key,fmt,toDay,shiftDay,finish,duration,rangeText,compareDates,point,record,recordEdit,addDate} from './dates.js'
-// Safari may ignore the viewport zoom limits. Keep single-finger scrolling available.
-document.addEventListener('gesturestart',event=>event.preventDefault(),{passive:false})
-document.addEventListener('touchmove',event=>{
- if(event.touches.length>1)event.preventDefault()
-},{passive:false})
 const app=document.querySelector('#app'),modal=document.querySelector('#modal'),toast=document.querySelector('#toast')
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const icon=n=>`<i data-lucide="${n}" aria-hidden="true"></i>`
@@ -506,42 +502,6 @@ function render(){
  if($('#live'))loadMap($('#live'))
  if(page==='editor')setupEditor();else queueMicrotask(flush)
 }
-function solarMap(){
- const shade=(day,night)=>dark?night:day
- const layers=[{id:'paper',type:'background',paint:{'background-color':shade('#fff5eb','#062832')}}]
- const kind=(...types)=>['match',['get','class'],types,true,false]
- function add(id,type,source,paint,filter,minzoom=0,layout={}){
- layers.push({id,type,source:'planet','source-layer':source,paint,filter,minzoom,layout})
- }
- function fill(id,source,color,filter,minzoom){
- add(id,'fill',source,{'fill-color':color},filter,minzoom)
- }
- fill('neighborhoods','landuse',shade('#f7e8dc','#103842'),kind('residential','commercial','retail'))
- fill('parks','park',shade('#e1e8cd','#124847'),undefined,8)
- fill('lawns','landuse',shade('#ecedd6','#134547'),kind('grass','cemetery','recreation_ground','village_green','garden','park'))
- fill('grass','landcover',shade('#e9eed9','#134648'),kind('grass','farmland'))
- fill('trees','landcover',shade('#cbdcb8','#15645b'),kind('wood','forest'))
- fill('lakes','water',shade('#abd6dd','#12547a'))
- add('streams','line','waterway',{'line-color':shade('#abd6dd','#12547a'),'line-width':['interpolate',['linear'],['zoom'],9,0.6,16,4]})
- fill('buildings','building',shade('#e8d4c8','#133f50'),undefined,14)
- const road=(id,types,color,width,z,extra=0)=>add(id,'line','transportation',{'line-color':color,'line-width':['interpolate',['exponential',1.48],['zoom'],8,0.3+extra,13,width+extra,18,width*6+extra]},['all',kind(...types),['==',['geometry-type'],'LineString']],z,{'line-join':'round','line-cap':'round'})
- road('paths',['path','track'],shade('#fffefd','#254e64'),0.65,13)
- road('rail',['rail','transit'],shade('#d3bbaa','#365972'),0.7,11)
- road('streets',['minor','service'],shade('#ffffff','#244e61'),1.75,11)
- const major=['primary','secondary','tertiary','trunk']
- road('edges',major,shade('#e5cbb9','#103649'),3.2,8,1.2)
- road('avenues',major,shade('#ffffff','#426a80'),3.2,8)
- road('motorway-edge',['motorway'],shade('#ffffff','#426a80'),4,6,1.8)
- road('motorway',['motorway'],shade('#fffdf7','#7da3bc'),4,6)
- const label=(id,source,filter,z,size,color,line=false)=>add(id,'symbol',source,{'text-color':color,'text-halo-color':shade('#f8fafb','#062832'),'text-halo-width':1.6,'text-halo-blur':0.6},filter,z,{'text-field':['coalesce',['get','name:en'],['get','name_en'],['get','name']],'text-font':['Noto Sans Regular'],'text-size':size,'text-padding':6,'symbol-placement':line?'line':'point'})
- label('streets-text','transportation_name',kind(...major,'minor'),13,11,shade('#81615d','#95b6cf'),true)
- label('park-text','park',['has','name'],11,12,shade('#39756b','#78c7ba'))
- label('districts','place',kind('suburb','quarter','neighbourhood'),11,13,shade('#765762','#a5c8da'))
- label('towns','place',kind('town','village'),8,13,shade('#654153','#cce4f4'))
- label('cities','place',kind('city'),4,15,shade('#40232d','#e4f7f3'))
- label('countries','place',kind('country'),1,16,shade('#40232d','#e4f7f3'))
- return JSON.parse(JSON.stringify({version:8,glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',sources:{planet:{type:'vector',url:'https://tiles.openfreemap.org/planet'}},layers}))
-}
 const locationOf=t=>point(t.coords)
 const pinsForDisplay=()=>board.items.filter(locationOf)
 function places(){
@@ -557,7 +517,8 @@ function loadMap(el){
  el.innerHTML='<div class="center">Map unavailable. Check your connection and WebGL support.'+btn('retry','Retry','act')+'</div>'
  }
  try{
- const m=map=new maplibregl.Map({container:el,style:solarMap(),center,zoom:13,attributionControl:false,scrollZoom:false,touchZoomRotate:false,doubleClickZoom:false})
+ const m=map=new maplibregl.Map({container:el,style:mapStyle(dark),center,zoom:13,attributionControl:false,scrollZoom:true,touchZoomRotate:true,doubleClickZoom:false})
+ m.touchZoomRotate.disableRotation()
  m.addControl(new maplibregl.AttributionControl({compact:true}))
  m.addControl(new maplibregl.NavigationControl({showCompass:false}))
  let shown=false
@@ -670,7 +631,7 @@ document.addEventListener('click',async e=>{
  }
  if(k==='theme'){
  dark=!dark;store['datehub.theme']=dark?'dark':'light';applyTheme()
- b.outerHTML=themeButton();paint();$('.mode').focus({preventScroll:true});map?.setStyle(solarMap());return
+ b.outerHTML=themeButton();paint();$('.mode').focus({preventScroll:true});map?.setStyle(mapStyle(dark));return
  }
  if(k==='login'||k==='logout'){
   b.disabled=true

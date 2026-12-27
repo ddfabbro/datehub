@@ -71,6 +71,38 @@ describe('dates and comments', () => {
     app.querySelector('#comment').requestSubmit()
   }
 
+  it('enables wheel and pinch zoom without rotating the map', async () => {
+    await open([])
+    const disableRotation = vi.fn()
+    const setStyle = vi.fn()
+    const MapView = vi.fn(class {
+      touchZoomRotate = { disableRotation }
+      setStyle = setStyle
+      addControl() {}
+      on() {}
+      jumpTo() {}
+    })
+    Object.assign(maplibregl, { Map: MapView, AttributionControl: class {}, NavigationControl: class {} })
+    try {
+      click('home')
+      expect(MapView).toHaveBeenCalledWith(expect.objectContaining({ scrollZoom: true, touchZoomRotate: true }))
+      expect(disableRotation).toHaveBeenCalledOnce()
+      const light = MapView.mock.calls[0][0].style
+      click('theme')
+      const dark = setStyle.mock.calls[0][0]
+      expect(dark.sources).toEqual(light.sources)
+      const water = style => style.layers.find(layer => layer.id === 'lakes').paint['fill-color']
+      expect(water(light)).toContain('#8ddbf6')
+      expect(water(dark)).toContain('#12354d')
+      click('theme')
+      expect(setStyle).toHaveBeenLastCalledWith(light)
+      expect(app.querySelector('#live').textContent).not.toContain('Map unavailable')
+    } finally {
+      delete maplibregl.Map
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('keeps the icon-only header logo inert and preserves custom planner names', async () => {
     await open([])
     const logo = app.querySelector('header img[alt="DateHub"]')

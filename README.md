@@ -17,7 +17,7 @@ small group. The site itself is static, so you can host it anywhere.
 
 - Calendar and yearly activity graph
 - List of ideas, scheduled dates and past dates, with search and filters
-- Map of all your places
+- Light and dark maps with wheel and pinch zoom. Zoom in for stations, landmarks, parks and places to eat.
 - Comments (Markdown) and emoji reactions
 - Sharing by invitation, as viewer or editor
 - Optional [MCP server](docs/MCP.md) for AI assistants to find, read, add and edit dates with your permissions
