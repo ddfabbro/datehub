@@ -105,5 +105,4 @@ GNU General Public License, version 3 only. See [LICENSE](LICENSE). Third-party
 dependencies keep their own licenses. The build generates `public/licenses.json`
 from installed npm packages and project-specific copyright lines.
 Include this file and the generated `app.bundle.js` and `app.bundle.css` with the site.
-Use `npm run update:maplibre -- X.Y.Z` to refresh MapLibre and its bundled dependency pins.
-See [Architecture](docs/ARCHITECTURE.md#browser-licenses) for how the npm and MapLibre notices are verified.
+See [Architecture](docs/ARCHITECTURE.md#browser-licenses) for how the notices are collected.

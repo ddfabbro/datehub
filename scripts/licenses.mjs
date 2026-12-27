@@ -1,4 +1,3 @@
-import { eachMapping, originalPositionFor, TraceMap } from '@jridgewell/trace-mapping'
 import { hash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 
@@ -6,6 +5,8 @@ const clean = text => text.replaceAll('\r\n', '\n').trim()
 const read = path => clean(readFileSync(path, 'utf8'))
 const json = path => JSON.parse(read(path))
 const styleSpec = '@maplibre/maplibre-gl-style-spec'
+// Declared by style-spec, but absent from the MapLibre bundle. It states no license.
+const unshipped = '@mapbox/jsonlint-lines-primitives'
 
 // esbuild reports unused imports too. Keep only contributing package roots.
 export function packageRoots({ outputs }) {
@@ -15,49 +16,30 @@ export function packageRoots({ outputs }) {
       const root = path.replaceAll('\\', '/').match(/^(?:.*\/)?node_modules\/(?:@[^/]+\/)?[^/]+/)?.[0]
       if (!root || !bytesInOutput || roots.has(root)) continue
       roots.add(root)
-      if (root.endsWith('/maplibre-gl')) roots = roots.union(mapLibreRoots(root))
+      if (root.endsWith('/maplibre-gl')) roots = roots.union(dependencyRoots(root))
     }
   }
   return roots
 }
 
-// The published MapLibre bundle contains another bundle (style-spec).
-// Trace only positions retained by MapLibre, excluding unused style-spec code.
-function mapLibreRoots(root) {
-  const bundle = new TraceMap(read(root + '/dist/maplibre-gl.js.map'))
+// MapLibre ships precompiled, so esbuild cannot see the packages inside it.
+// List everything it declares, using the versions in the lockfile.
+function dependencyRoots(root) {
+  const { packages } = json('package-lock.json')
   const roots = new Set()
-  function collect(map, parent, used) {
-    for (const [i, source] of map.sources.entries()) {
-      if (!source.includes('node_modules') || (used && !used.has(source))) continue
-      const match = source.match(/^\.\.\/node_modules\/((?:@[^/]+\/)?[^/]+)\/(.+)$/)
-      if (!match || source.includes('\\') || source.slice(3).split('/').includes('..')) {
-        throw Error('Unsupported MapLibre source path: ' + source)
-      }
-      const [, name, file] = match
-      const dir = [parent + '/', root + '/', ''].map(prefix => prefix + 'node_modules/' + name)
-        .find(path => existsSync(path + '/package.json'))
-      if (!dir) throw Error('Missing MapLibre dependency: ' + name)
-      const path = dir + '/' + file
-      const actual = read(path)
-      const bundled = clean(map.sourcesContent[i])
-      // Some upstream comments encode UTF-8 as Latin-1.
-      if (actual !== bundled && Buffer.from(actual).toString('latin1') !== bundled) {
-        throw Error('Installed source differs from the MapLibre bundle: ' + source)
-      }
-      roots.add(dir)
-      if (map !== bundle || name !== styleSpec || !file.startsWith('dist/')) continue
-      const nested = new TraceMap(read(path + '.map'))
-      const retained = new Set()
-      eachMapping(bundle, ({ source: origin, originalLine: line, originalColumn: column }) => {
-        if (origin === source) retained.add(originalPositionFor(nested, { line, column }).source)
-      })
-      retained.delete(null)
-      if (!retained.size) throw Error('Missing MapLibre style-spec mappings')
-      collect(nested, dir, retained)
+  function collect(parent) {
+    for (const name of Object.keys(packages[parent].dependencies || {})) {
+      if (name.startsWith('@types/') || name === unshipped) continue
+      let dir = parent
+      while (dir && !packages[dir + '/node_modules/' + name]) dir = dir.slice(0, Math.max(0, dir.lastIndexOf('/node_modules/')))
+      const path = (dir ? dir + '/' : '') + 'node_modules/' + name
+      if (!packages[path]) throw Error('Missing dependency: ' + name)
+      if (roots.has(path)) continue
+      roots.add(path)
+      collect(path)
     }
   }
-  collect(bundle, root)
-  if (!roots.size) throw Error('Missing MapLibre dependencies in source map')
+  collect(root)
   return roots
 }
 
@@ -111,7 +93,7 @@ function packageEntries(root, { MIT, 'Apache-2.0': apache }) {
   const { name, version, repository, homepage, license: declared } = json(root + '/package.json')
   if (!version) throw Error('Missing version for ' + root)
   const repo = repository?.url || repository || homepage || ''
-  const url = repo.replace(/^git\+/, '').replace(/^git:/, 'https:').replace(/\.git$/, '')
+  const url = repo.replace(/^git\+/, '').replace(/^(git|http):/, 'https:').replace(/\.git$/, '')
     .replace(/^git@github.com:|^github:|^(?=[\w.-]+\/[\w.-]+$)/, 'https://github.com/')
   const files = licenseFiles(root)
   const texts = files.map(file => read(root + '/' + file))

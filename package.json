@@ -27,7 +27,6 @@
     "test:watch": "vitest --project unit",
     "test:rules": "node scripts/prepare-auth.mjs --emulator && firebase --config firebase.emulator.json emulators:exec --project demo-datehub --only auth,firestore \"vitest run --project rules\"",
     "test:all": "npm test && npm run test:rules",
-    "update:maplibre": "node scripts/update-maplibre.mjs",
     "deps:check": "node scripts/check-deps.mjs",
     "release:check": "node scripts/release-info.mjs --base origin/main"
   },
@@ -40,11 +39,9 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@jridgewell/trace-mapping": "0.3.31",
     "esbuild": "0.28.2",
     "firebase-tools": "16.0.1",
     "jsdom": "31.3.0",
-    "tslib": "2.8.1",
     "vitest": "5.1.2"
   },
   "allowScripts": {
@@ -53,27 +50,5 @@
     "protobufjs@7.6.6": true,
     "fsevents": false,
     "re2": false
-  },
-  "overrides": {
-    "maplibre-gl": {
-      "@mapbox/jsonlint-lines-primitives": "2.0.2",
-      "@mapbox/point-geometry": "1.1.0",
-      "@mapbox/tiny-sdf": "2.1.0",
-      "@mapbox/unitbezier": "0.0.1",
-      "@mapbox/vector-tile": "2.0.4",
-      "@mapbox/whoots-js": "3.1.0",
-      "@maplibre/geojson-vt": "6.1.0",
-      "@maplibre/maplibre-gl-style-spec": "24.8.1",
-      "@maplibre/mlt": "1.1.8",
-      "@maplibre/vt-pbf": "4.3.0",
-      "earcut": "3.0.2",
-      "gl-matrix": "3.4.4",
-      "kdbush": "4.0.2",
-      "murmurhash-js": "1.0.0",
-      "pbf": "4.0.1",
-      "potpack": "2.1.0",
-      "quickselect": "3.0.0",
-      "tinyqueue": "3.0.0"
-    }
   }
 }
