@@ -15,7 +15,7 @@ let timer
 function say(s){toast.textContent=s;clearTimeout(timer);timer=setTimeout(()=>toast.textContent='',4200)}
 function popup(title,body){modal.innerHTML=`<div class="pickerTitle flex"><h3 id="popupTitle">${title}</h3>${btn('close',icon('x'),'','Close')}</div>${body}`;modal.setAttribute('aria-labelledby','popupTitle');modal.showModal();paint()}
 const now=new Date(),today=key(now)
-const icons=['circle-dashed','calendar-days','circle-check'],colors=['#657b83','var(--statusInk)','var(--statusInk)']
+const icons=['circle-dashed','calendar-days','circle-check'],colors=['var(--neutral)','var(--statusInk)','var(--statusInk)']
 
 const store=localStorage
 let me='',map,rev=0,saving=0,session=0,account=null,role=''
@@ -65,8 +65,11 @@ function row(t){
  return btn('open:'+t.id,`<span style="color:${colors[t.s]}">${icon(icons[t.s])}</span><span class="info"><span class="flex"><strong>${esc(t.title)}</strong>${tags(t)}</span><span class="meta">${rangeText(t)}${t.place?' · '+esc(t.place):''}</span></span>${badge(states[t.s],t.s)}<span class="meta wide">${icon('message-square')}${t.comments.length}</span>`,'ticket')
 }
 let dark=store['datehub.theme']==='dark'
+const logoPath=()=>dark?'./favicon-lagoon.svg':'./favicon.svg'
 function applyTheme(){
  document.documentElement.dataset.theme=dark?'dark':'light'
+ document.querySelector('link[rel="icon"]')?.setAttribute('href',logoPath())
+ document.querySelector('.logo')?.setAttribute('src',logoPath())
 }
 applyTheme()
 const linked={day:'',id:null,expanded:false,}
@@ -475,7 +478,7 @@ function themeButton(){
  return btn('theme',icon(dark?'sun':'moon'),'mode',dark?'Switch to light mode':'Switch to dark mode')
 }
 function header(inside){
- const brand='<img class="logo" src="./favicon.svg" alt="Datehub" draggable="false">'
+ const brand='<img class="logo" src="'+logoPath()+'" alt="Datehub" draggable="false">'
  const tabs=inside?'<nav class="flex">'+btn('home',icon('house')+'Home',page==='home'?'on':'')+btn('dates',icon('circle-dot')+'Dates',page!=='home'?'on':'')+'</nav>':''
  const profile=inside?'<div class="menuWrap">'+btn('menu','<span class="adminIcon">'+icon('settings')+'</span>'+icon('chevron-down'),'menuTrigger','Dashboard menu','aria-controls="menu" aria-expanded="false"')+'<div id="menu" class="box" hidden>'+(role==='owner'?btn('share',icon('users')+'Share')+btn('settings',icon('sliders-horizontal')+'Manage'):'')+btn('logout',icon('log-out')+'Sign out','','Sign out '+account.email)+'</div></div>':''
  const actions=themeButton()+profile
@@ -501,7 +504,7 @@ function render(){
 }
 function solarMap(){
  const shade=(day,night)=>dark?night:day
- const layers=[{id:'paper',type:'background',paint:{'background-color':shade('#f4f3ee','#002b36')}}]
+ const layers=[{id:'paper',type:'background',paint:{'background-color':shade('#fff5eb','#062832')}}]
  const kind=(...types)=>['match',['get','class'],types,true,false]
  function add(id,type,source,paint,filter,minzoom=0,layout={}){
  layers.push({id,type,source:'planet','source-layer':source,paint,filter,minzoom,layout})
@@ -509,30 +512,30 @@ function solarMap(){
  function fill(id,source,color,filter,minzoom){
  add(id,'fill',source,{'fill-color':color},filter,minzoom)
  }
- fill('neighborhoods','landuse',shade('#e7ebed','#073342'),kind('residential','commercial','retail'))
- fill('parks','park',shade('#cce4de','#124847'),undefined,8)
- fill('lawns','landuse',shade('#d9ebe2','#134547'),kind('grass','cemetery','recreation_ground','village_green','garden','park'))
- fill('grass','landcover',shade('#dcece6','#134648'),kind('grass','farmland'))
- fill('trees','landcover',shade('#b2d8ce','#10514f'),kind('wood','forest'))
- fill('lakes','water',shade('#92c2ea','#143f68'))
- add('streams','line','waterway',{'line-color':shade('#92c2ea','#143f68'),'line-width':['interpolate',['linear'],['zoom'],9,0.6,16,4]})
- fill('buildings','building',shade('#d1dce2','#133f50'),undefined,14)
+ fill('neighborhoods','landuse',shade('#f7e8dc','#103842'),kind('residential','commercial','retail'))
+ fill('parks','park',shade('#e1e8cd','#124847'),undefined,8)
+ fill('lawns','landuse',shade('#ecedd6','#134547'),kind('grass','cemetery','recreation_ground','village_green','garden','park'))
+ fill('grass','landcover',shade('#e9eed9','#134648'),kind('grass','farmland'))
+ fill('trees','landcover',shade('#cbdcb8','#15645b'),kind('wood','forest'))
+ fill('lakes','water',shade('#abd6dd','#12547a'))
+ add('streams','line','waterway',{'line-color':shade('#abd6dd','#12547a'),'line-width':['interpolate',['linear'],['zoom'],9,0.6,16,4]})
+ fill('buildings','building',shade('#e8d4c8','#133f50'),undefined,14)
  const road=(id,types,color,width,z,extra=0)=>add(id,'line','transportation',{'line-color':color,'line-width':['interpolate',['exponential',1.48],['zoom'],8,0.3+extra,13,width+extra,18,width*6+extra]},['all',kind(...types),['==',['geometry-type'],'LineString']],z,{'line-join':'round','line-cap':'round'})
  road('paths',['path','track'],shade('#fffefd','#254e64'),0.65,13)
- road('rail',['rail','transit'],shade('#bac9d1','#365972'),0.7,11)
+ road('rail',['rail','transit'],shade('#d3bbaa','#365972'),0.7,11)
  road('streets',['minor','service'],shade('#ffffff','#244e61'),1.75,11)
  const major=['primary','secondary','tertiary','trunk']
- road('edges',major,shade('#c8d2da','#103649'),3.2,8,1.2)
+ road('edges',major,shade('#e5cbb9','#103649'),3.2,8,1.2)
  road('avenues',major,shade('#ffffff','#426a80'),3.2,8)
  road('motorway-edge',['motorway'],shade('#ffffff','#426a80'),4,6,1.8)
  road('motorway',['motorway'],shade('#fffdf7','#7da3bc'),4,6)
- const label=(id,source,filter,z,size,color,line=false)=>add(id,'symbol',source,{'text-color':color,'text-halo-color':shade('#f8fafb','#002b36'),'text-halo-width':1.6,'text-halo-blur':0.6},filter,z,{'text-field':['coalesce',['get','name:en'],['get','name_en'],['get','name']],'text-font':['Noto Sans Regular'],'text-size':size,'text-padding':6,'symbol-placement':line?'line':'point'})
- label('streets-text','transportation_name',kind(...major,'minor'),13,11,shade('#64778f','#95b6cf'),true)
+ const label=(id,source,filter,z,size,color,line=false)=>add(id,'symbol',source,{'text-color':color,'text-halo-color':shade('#f8fafb','#062832'),'text-halo-width':1.6,'text-halo-blur':0.6},filter,z,{'text-field':['coalesce',['get','name:en'],['get','name_en'],['get','name']],'text-font':['Noto Sans Regular'],'text-size':size,'text-padding':6,'symbol-placement':line?'line':'point'})
+ label('streets-text','transportation_name',kind(...major,'minor'),13,11,shade('#81615d','#95b6cf'),true)
  label('park-text','park',['has','name'],11,12,shade('#39756b','#78c7ba'))
- label('districts','place',kind('suburb','quarter','neighbourhood'),11,13,shade('#4f647e','#a5c8da'))
- label('towns','place',kind('town','village'),8,13,shade('#345475','#cce4f4'))
- label('cities','place',kind('city'),4,15,shade('#203859','#fdf6e3'))
- label('countries','place',kind('country'),1,16,shade('#203859','#fdf6e3'))
+ label('districts','place',kind('suburb','quarter','neighbourhood'),11,13,shade('#765762','#a5c8da'))
+ label('towns','place',kind('town','village'),8,13,shade('#654153','#cce4f4'))
+ label('cities','place',kind('city'),4,15,shade('#40232d','#e4f7f3'))
+ label('countries','place',kind('country'),1,16,shade('#40232d','#e4f7f3'))
  return JSON.parse(JSON.stringify({version:8,glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',sources:{planet:{type:'vector',url:'https://tiles.openfreemap.org/planet'}},layers}))
 }
 const locationOf=t=>point(t.coords)
@@ -885,6 +888,7 @@ function accountChanged(user){
  if(!user)return auto?cloud.login().catch(failed):signIn()
  me=user.displayName||'Member'
  screen(loading)
+ applyTheme()
  cloud.subscribe(user,receive,failed).catch(failed)
 }
 function receive(data){
