@@ -7,6 +7,12 @@ import {version} from '../package.json'
 import { valid } from './backup.js'
 import * as cloud from './cloud.js'
 import {states,limits,pad,key,fmt as defaultDate,toDay,shiftDay,finish,duration,rangeText as defaultRange,compareDates,point,record,recordEdit,addDate} from './dates.js'
+// Pinch zooms the map only. Safari ignores touch-action for page zoom, so cancel it here too.
+// MapLibre still receives these events. Single-finger scrolling stays available.
+document.addEventListener('gesturestart',event=>event.preventDefault(),{passive:false})
+document.addEventListener('touchmove',event=>{
+ if(event.touches.length>1)event.preventDefault()
+},{passive:false})
 const app=document.querySelector('#app'),modal=document.querySelector('#modal'),toast=document.querySelector('#toast')
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const icon=n=>`<i data-lucide="${n}" aria-hidden="true"></i>`
