@@ -10,14 +10,15 @@ Auth UID as `ownerUid`. The owner binding cannot be updated or deleted by client
 The unrendered rules template denies every claim. The emulators run a copy that pins
 `test@example.com`.
 Only the owner can initialize `content/meta`, rename the planner, issue invitations,
-change roles and remove members. Share lists both pending invitations and active members
-while the dialog is open. The copied URL is the origin with no token.
+change roles and remove members. Manage access lists both pending invitations and active members
+while the dialog is open. The dashboard link has no token.
 
 Date links use a fragment such as `#/dates/42`. Static hosts receive the site
 path only. The app resolves the ID against the authorized dashboard after
 sign-in, including on refresh and browser history navigation. Copying a link
 omits query parameters and does not change permissions. Missing dates return
-to the list.
+to the list. Settings for theme, calendar week start, date format and start
+page use local storage in the current browser.
 
 The owner writes `invitations/{lowercaseEmail}` with a role of editor or viewer.
 On a denied initial read the app tries to accept the signed-in user's invitation.

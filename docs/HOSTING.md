@@ -73,7 +73,7 @@ npx firebase deploy --config firebase.generated.json --project YOUR_PROJECT_ID -
 
 Open your site and sign in with the owner account. The first sign-in creates the planner. If Google sign-in isn't enabled, turn it on in the console under **Authentication > Sign-in method**.
 
-To move from another installation, download a backup there and choose **Manage > Import backup** before you add any dates.
+To move from another installation, download a backup there and choose **Settings > Backups > Import backup** before you add any dates.
 
 The web configuration is public by design, but keep service account keys and the generated files private.
 

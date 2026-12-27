@@ -22,13 +22,20 @@ small group. The site itself is static, so you can host it anywhere.
 - Sharing by invitation, as viewer or editor
 - Optional [MCP server](docs/MCP.md) for AI assistants to find, read, add and edit dates with your permissions
 - Backup and restore as a JSON file
-- Light and dark themes
+- Apricot, Lagoon and system themes
 
-## Private date links
+## Private date links and settings
 
 Open a date and choose **Copy link** to copy its private link. A link such as `#/dates/42` opens that thread
-after sign-in. It grants no access. An invitation gives access to the entire
+after sign-in. It grants no access. The owner can invite someone under
+**Settings > Manage access**. An invitation gives access to the entire
 dashboard.
+
+Click the gear to open **Settings > General**. Theme, week start, date
+format and start page are saved in this browser. The owner can also rename
+the dashboard, manage access and download or restore backups. **About DateHub**
+shows the app version, source, changelog and **Open-source licenses**.
+Expand a library to read its license and visit its project website.
 
 ## Run it on your machine
 
@@ -65,7 +72,7 @@ You can do this in a second terminal while `npm start` is running.
 
 ### Signing in as someone else
 
-To try sharing, invite viewer@example.com from the Share menu. Then open this
+To try sharing, invite viewer@example.com from **Settings > Manage access**. Then open this
 address in a private window:
 
     http://localhost:5000/?as=viewer@example.com

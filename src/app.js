@@ -3,9 +3,10 @@ import markdownit from 'markdown-it'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import {mapStyle} from './map-style.js'
+import {version} from '../package.json'
 import { valid } from './backup.js'
 import * as cloud from './cloud.js'
-import {states,limits,pad,key,fmt,toDay,shiftDay,finish,duration,rangeText,compareDates,point,record,recordEdit,addDate} from './dates.js'
+import {states,limits,pad,key,fmt as defaultDate,toDay,shiftDay,finish,duration,rangeText as defaultRange,compareDates,point,record,recordEdit,addDate} from './dates.js'
 const app=document.querySelector('#app'),modal=document.querySelector('#modal'),toast=document.querySelector('#toast')
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const icon=n=>`<i data-lucide="${n}" aria-hidden="true"></i>`
@@ -18,6 +19,19 @@ const now=new Date(),today=key(now)
 const icons=['circle-dashed','calendar-days','circle-check'],colors=['var(--neutral)','var(--statusInk)','var(--statusInk)']
 
 const store=localStorage
+const monday=()=>store['datehub.week']==='monday'
+const weekday=d=>(d.getDay()+(monday()?6:0))%7
+const weekLabels=()=>monday()?['Mo','Tu','We','Th','Fr','Sa','Su']:['Su','Mo','Tu','We','Th','Fr','Sa']
+const locale=()=>store['datehub.format']==='day'?'en-GB':'en-US'
+function fmt(k,options){
+ if(!k)return defaultDate(k)
+ if(store['datehub.format']==='iso'&&options?.weekday!=='long')return k
+ return toDay(k).toLocaleDateString(locale(),options||{month:'short',day:'numeric',year:'numeric'})
+}
+function rangeText(t){
+ if(locale()==='en-US'&&store['datehub.format']!=='iso')return defaultRange(t)
+ return fmt(t.date)+(t.end?' – '+fmt(t.end)+' · '+duration(t.date,t.end):'')
+}
 let me='',map,rev=0,saving=0,session=0,account=null,role=''
 let viewOnly=true
 
@@ -37,7 +51,7 @@ function enqueue(task){
   flush()
  })
 }
-function change(fn,after=()=>{},undo=()=>{}){
+function change(fn,after=()=>{},undo=()=>{},success=''){
  if(viewOnly||importing)return
  const before=board,start=session,round=undone
  const draft=JSON.parse(JSON.stringify(board))
@@ -47,7 +61,7 @@ function change(fn,after=()=>{},undo=()=>{}){
   try{
    if(round!==undone)throw reason
    const saved=await cloud.save(before,draft,rev)
-   if(start===session)rev=saved.rev
+   if(start===session){rev=saved.rev;if(success)say(success)}
   }catch(e){
    if(start!==session)return
    if(round===undone){undone++;reason=e;board=before}
@@ -64,7 +78,16 @@ const heading=(s,cls='')=>`<div class="flex ${cls}"><h2>${s}</h2>${viewOnly?'':b
 function row(t){
  return btn('open:'+t.id,`<span style="color:${colors[t.s]}">${icon(icons[t.s])}</span><span class="info"><span class="flex"><strong>${esc(t.title)}</strong>${tags(t)}</span><span class="meta">${rangeText(t)}${t.place?' · '+esc(t.place):''}</span></span>${badge(states[t.s],t.s)}<span class="meta wide">${icon('message-square')}${t.comments.length}</span>`,'ticket')
 }
-let dark=store['datehub.theme']==='dark'
+const scheme=window.matchMedia?.('(prefers-color-scheme: dark)')
+const isDark=()=>store['datehub.theme']==='system'?!!scheme?.matches:store['datehub.theme']==='dark'
+let dark=isDark()
+function updateTheme(){
+ dark=isDark()
+ applyTheme()
+ if($('.mode'))$('.mode').outerHTML=themeButton()
+ paint();map?.setStyle(mapStyle(dark))
+}
+scheme?.addEventListener('change',()=>{if(store['datehub.theme']==='system')updateTheme()})
 const logoPath=()=>dark?'./favicon-lagoon.svg':'./favicon.svg'
 function applyTheme(){
  document.documentElement.dataset.theme=dark?'dark':'light'
@@ -74,7 +97,7 @@ function applyTheme(){
 applyTheme()
 const linked={day:'',id:null,expanded:false}
 const shortMonth=d=>d.toLocaleDateString('en-US',{month:'short'})
-const weekOf=k=>shiftDay(k,-toDay(k).getDay())
+const weekOf=k=>shiftDay(k,-weekday(toDay(k)))
 function upcoming(){return board.items.filter(t=>t.s===1&&finish(t)>=today).sort((a,b)=>a.date.localeCompare(b.date))[0]}
 function focused(){
  return board.items.find(t=>t.id===linked.id)||(!linked.day?upcoming():null)
@@ -101,13 +124,13 @@ function dayName(k,list){
 }
 function calendar(){
  const y=month.getFullYear(),m=month.getMonth(),n=new Date(y,m+1,0).getDate(),active=activeDay()
- let cells='<span></span>'.repeat(month.getDay())
+ let cells='<span></span>'.repeat(weekday(month))
  for(let d=1;d<=n;d++){
  const k=key(new Date(y,m,d)),list=onDay(k)
  const cls=[dayStatus(list),k===today?'today':'',k===active?'picked':'',list.some(t=>t.date<k)?'joinL':'',list.some(t=>finish(t)>k)?'joinR':''].join(' ')
  cells+='<div class="dayCell '+cls+'">'+filterButton('day:'+k,d,k===active,'',dayName(k,list))+'</div>'
  }
- return `<div class="box cal"><div class="line">${icon('calendar-days')}<h3>${month.toLocaleDateString('en-US',{month:'long',year:'numeric'})}</h3>${btn('today','Today','act push')}${btn('prev',icon('chevron-left'),'','Previous month')}${btn('next',icon('chevron-right'),'','Next month')}</div><div class="days">${['Su','Mo','Tu','We','Th','Fr','Sa'].map(c=>'<small>'+c+'</small>').join('')}${cells}</div></div>`
+ return `<div class="box cal"><div class="line">${icon('calendar-days')}<h3>${month.toLocaleDateString('en-US',{month:'long',year:'numeric'})}</h3>${btn('today','Today','act push')}${btn('prev',icon('chevron-left'),'','Previous month')}${btn('next',icon('chevron-right'),'','Next month')}</div><div class="days">${weekLabels().map(c=>'<small>'+c+'</small>').join('')}${cells}</div></div>`
 }
 // Fixed week anchors keep month headings still while date cells follow each year's weekdays.
 const monthHeadings=[0,5,9,13,18,22,26,31,35,39,44,48].map((week,m)=>
@@ -120,7 +143,7 @@ function heat(){
  for(const t of board.items)if(t.s)for(let y=+t.date.slice(0,4);y<=+finish(t).slice(0,4);y++)years.add(y)
  const start=new Date(year,0,1),endExclusive=new Date(year+1,0,1)
  const d=toDay(weekOf(key(start)))
- const weekdays=['','','Mon','','Wed','','Fri',''].map(x=>'<small>'+x+'</small>').join('')
+ const weekdays=['',...weekLabels().map(x=>({Mo:'Mon',We:'Wed',Fr:'Fri'}[x]||''))].map(x=>'<small>'+x+'</small>').join('')
  let cells='',count=0
  while(d<endExclusive){
  for(let i=0;i<7;i++){
@@ -160,7 +183,7 @@ function dashboard(){
  if(!t||t.date>linked.day||finish(t)<linked.day){linked.id=null;linked.day=''}
  }
  if(linked.day&&!linked.id)linked.id=onDay(linked.day)[0]?.id??null
- return `${heading(board.name==='DateHub'?'Dashboard':esc(board.name),'dashTitle')}<div id="focusRow" aria-live="polite">${banner()}</div><div class="cols linkedGrid ${linked.expanded?'expanded':''}"><div id="calSlot">${calendar()}</div>${places()}</div><div id="heatSlot">${heat()}</div>`
+ return `${heading(esc(board.name),'dashTitle')}<div id="focusRow" aria-live="polite">${banner()}</div><div class="cols linkedGrid ${linked.expanded?'expanded':''}"><div id="calSlot">${calendar()}</div>${places()}</div><div id="heatSlot">${heat()}</div>`
 }
 function updateLinked(){
  $('#focusRow').innerHTML=banner()
@@ -329,7 +352,12 @@ function detail(t){
  <div class="discussion"><div class="thread">${list.join('')}${composer}${complete}</div>${side}</div></div>`
 }
 // Older comments have a day but no time.
-const stampText=c=>c.at?new Date(c.at).toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'}):fmt(c.date)
+function stampText(c){
+ if(!c.at)return fmt(c.date)
+ const when=new Date(c.at)
+ if(store['datehub.format']==='iso')return key(when)+' '+when.toLocaleTimeString('en-GB',{timeStyle:'short'})
+ return when.toLocaleString(locale(),{dateStyle:'medium',timeStyle:'short'})
+}
 const canDelete=c=>!viewOnly&&(role==='owner'||c.author===me)
 const onDay=k=>board.items.filter(t=>t.s&&t.date<=k&&finish(t)>=k).sort(compareDates)
 function editor(t){
@@ -337,7 +365,7 @@ function editor(t){
  <label>Name<input required maxlength="${limits.title}" name="title" value="${esc(t.title)}" placeholder="What should we do?"></label>
  <div class="statusGroup"><span id="statusLabel">Status</span><div role="group" aria-labelledby="statusLabel" class="segments">${states.map((s,i)=>`<button type="button" data-key="status:${i}" aria-pressed="${i===t.s}">${icon(icons[i])}${s}</button>`).join('')}</div></div>
  <input type="hidden" name="s" value="${t.s}">
- <div class="timing"><div class="flex"><label class="multi"><input id="multi" type="checkbox" ${t.end?'checked':''}>Multi-day</label><span class="push" id="duration" aria-live="polite"></span></div>
+ <div class="timing"><div class="flex"><label class="multi"><input id="multi" type="checkbox" ${(t.multi??t.end)?'checked':''}>Multi-day</label><span class="push" id="duration" aria-live="polite"></span></div>
  <div class="pairs"><div class="dateField"><span id="startLabel">Date</span><input type="hidden" name="date" value="${esc(t.date)}"><button type="button" id="dateButton" aria-haspopup="dialog" aria-labelledby="startLabel dateValue">${icon('calendar-days')}<span id="dateValue"></span>${icon('chevron-down')}</button></div>
  <div class="dateField" id="endField"><span id="endLabel">End date</span><input type="hidden" name="end" value="${esc(t.end)}"><button type="button" id="endButton" aria-haspopup="dialog" aria-labelledby="endLabel endValue">${icon('calendar-days')}<span id="endValue"></span>${icon('chevron-down')}</button></div></div></div>
  <div class="pairs"><label>Location<span class="decor">${icon('map-pin')}<input maxlength="${limits.place}" name="place" value="${esc(t.place)}" placeholder="Our favorite lookout"></span></label>
@@ -395,10 +423,10 @@ function chooseDate(target){
   const yearSelect='<select aria-label="Year">'+choices(years,y)+'</select>'
   const prev=action('prev',icon('chevron-left'),'Previous month',cursor.slice(0,7)===min.slice(0,7)?'disabled':'')
   const next=action('next',icon('chevron-right'),'Next month',cursor.slice(0,7)===max.slice(0,7)?'disabled':'')
-  let cells=['Su','Mo','Tu','We','Th','Fr','Sa'].map(x=>'<small>'+x+'</small>').join('')
+  let cells=weekLabels().map(x=>'<small>'+x+'</small>').join('')
   let tab=allowed(cursor)?cursor:''
   for(let i=0;i<42;i++){
-   const cell=new Date(y,m,i+1-first.getDay())
+   const cell=new Date(y,m,i+1-weekday(first))
    if(cell.getFullYear()<1000||cell.getFullYear()>9999){cells+='<div></div>';continue}
    const k=key(cell),outside=k.slice(0,7)!==cursor.slice(0,7)
    const selected=k===start||k===last,between=last&&start<k&&k<last
@@ -480,16 +508,9 @@ function themeButton(){
 function header(inside){
  const brand='<img class="logo" src="'+logoPath()+'" alt="DateHub" draggable="false">'
  const tabs=inside?'<nav class="flex">'+btn('home',icon('house')+'Home',page==='home'?'on':'')+btn('dates',icon('circle-dot')+'Dates',page!=='home'?'on':'')+'</nav>':''
- const profile=inside?'<div class="menuWrap">'+btn('menu','<span class="adminIcon">'+icon('settings')+'</span>'+icon('chevron-down'),'menuTrigger','Dashboard menu','aria-controls="menu" aria-expanded="false"')+'<div id="menu" class="box" hidden>'+(role==='owner'?btn('share',icon('users')+'Share')+btn('settings',icon('sliders-horizontal')+'Manage'):'')+btn('logout',icon('log-out')+'Sign out','','Sign out '+account.email)+'</div></div>':''
- const actions=themeButton()+profile
+ const actions=inside?btn('settings',icon('settings'),'gear','Settings','aria-haspopup="dialog" aria-controls="modal"'):themeButton()
  return '<header><div class="topNav flex">'+brand+tabs+'<div class="push flex">'+(inside&&viewOnly?'<small>View only</small>':'')+actions+'</div></div></header>'
 }
-function closeMenu(){
- if($('#menu')){$('#menu').hidden=true;$('.menuTrigger').setAttribute('aria-expanded','false')}
-}
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#menu')&&!$('#menu').hidden){closeMenu();$('.menuTrigger').focus()}})
-document.addEventListener('click',e=>{if(!e.target.closest('.menuTrigger'))closeMenu()})
-document.addEventListener('focusin',e=>{if(!e.target.closest('.menuWrap'))closeMenu()})
 // Fragments keep private IDs out of HTTP requests and work in any hosting folder.
 function dateURL(id){
  const url=new URL(location.href)
@@ -504,7 +525,7 @@ function syncRoute(push=false){
 }
 function readRoute(){
  const hash=location.hash
- page=hash==='#/home'?'home':hash==='#/dates'?'dates':'home'
+ page=hash==='#/home'?'home':hash==='#/dates'?'dates':store['datehub.start']==='dates'?'dates':'home'
  if(hash.startsWith('#/dates/')){
   const match=/^#\/dates\/([1-9]\d*)$/.exec(hash)
   selected=match?Number(match[1]):undefined
@@ -615,9 +636,8 @@ function showPeople(){
    rolePicker('Role for '+person.email,person.role)+btn('removeAccess',pending?'Cancel invite':'Remove','danger',(pending?'Cancel invitation for ':'Remove access for ')+person.email)+'</div>'
  }).join('')
 }
-function share(){
- stopSharing()
- popup('Share dashboard',`<div class="form" id="shareFields">
+function accessFields(){
+ return `<div class="stack" id="shareFields">
  <form id="invitePerson" class="stack">
  <label>Google account<input name="email" type="email" required maxlength="254" placeholder="name@example.com" autocomplete="off"></label>
  <div class="flex">${rolePicker('Invitation role')}<button class="primary" disabled>Invite</button></div>
@@ -627,7 +647,9 @@ function share(){
  <small id="shareStatus" role="status">Share the link yourself. Only invited accounts can open it.</small>
  <div><h3>People with access</h3>
  <div class="personRow"><strong>${esc(account.email)}</strong><small>Owner · You</small></div>
- <div id="sharedPeople">Loading…</div></div></div>`)
+ <div id="sharedPeople">Loading…</div></div></div>`
+}
+function watchAccess(){
  const form=$('#invitePerson')
  unwatchSharing=cloud.watchSharing(rows=>{
   people=rows
@@ -637,7 +659,6 @@ function share(){
   form.querySelector('button').disabled=true
   $('#sharedPeople').textContent=cloud.explain(err)
  })
- form.elements.email.focus()
 }
 async function sharingAction(task,success){
  const status=$('#shareStatus')
@@ -653,8 +674,96 @@ async function sharingAction(task,success){
  }finally{delete status.dataset.saving}
 }
 modal.addEventListener('close',()=>{if(!modal.open)stopSharing()})
-function settings(){
- popup('Dashboard settings',`<form id="settings" class="form"><label>Dashboard name<input name="name" required maxlength="36" value="${esc(board.name)}"></label><button class="primary">Save settings</button>${btn('export','Download backup','act')}${board.items.length?'':btn('import','Import backup','act')}</form>`)
+const sections=[
+ ['general','General','settings'],['access','Manage access','users'],['backups','Backups','database'],
+ ['about','About DateHub','info']
+]
+function preference(name,label,options){
+ const choices=Object.entries(options).map(([value,text])=>'<option value="'+value+'" '+(store['datehub.'+name]===value?'selected':'')+'>'+text+'</option>')
+ return '<label>'+label+'<select name="'+name+'">'+choices.join('')+'</select></label>'
+}
+const projectLink=(url,title)=>'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(title)+icon('arrow-up-right')+'</a>'
+function about(){
+ const repo='https://github.com/ddfabbro/datehub'
+ return `<div class="stack about">
+ <div class="flex"><img src="${logoPath()}" alt="" width="48" height="48"><div><strong>DateHub</strong><br><small>Version ${esc(version)} · GPL-3.0-only</small></div></div>
+ <div class="flex wrap">${projectLink(repo,'Source code')}${projectLink(repo+'/blob/main/CHANGELOG.md','Changelog')}${projectLink(repo+'/blob/main/LICENSE','GPL v3')}</div>
+ ${licenses()}
+ </div>`
+}
+function licenses(){
+ return `<div class="stack licenses">
+ <h3>Open-source licenses</h3>
+ <div id="libraries"><small role="status">Loading libraries…</small></div>
+ <div class="mapCredits"><h3>Map attribution</h3>
+ <small>Tiles by ${projectLink('https://openfreemap.org/','OpenFreeMap')} using ${projectLink('https://openmaptiles.org/','OpenMapTiles')}. Data © ${projectLink('https://www.openstreetmap.org/copyright','OpenStreetMap contributors')} (ODbL).</small></div>
+ </div>`
+}
+async function loadLicenses(){
+ const list=$('#libraries')
+ try{
+  const response=await fetch('./licenses.json')
+  if(!response.ok)throw Error()
+  const {libraries,notices}=await response.json()
+  if(!list.isConnected)return
+  const rows=libraries.map(({name,version,license,parent,url,notice})=>{
+   const source=/^https:\/\//.test(url)?projectLink(url,'Project website'):''
+   const details=document.createElement('details')
+   details.innerHTML=`<summary><span><strong>${esc(name)}</strong><small>${esc(license)}${parent?' · via '+esc(parent):''}</small></span>
+    <small>${esc(version||'')}</small>${icon('chevron-down')}</summary>
+    <div class="notice">${source}<pre tabindex="0" aria-label="License for ${esc(name)}"></pre></div>`
+   details.querySelector('pre').textContent=notices[notice]
+   return details
+  })
+  list.replaceChildren(...rows)
+  paint()
+ }catch{
+  if(list.isConnected)list.innerHTML='<small role="status">Could not load licenses. Reopen About DateHub to retry.</small>'
+ }
+}
+function settingsBody(section){
+ switch(section){
+ case 'general':{
+  const dashboard=role==='owner'?`<label>Dashboard name<input name="name" required pattern=".*\\S.*" title="Enter a dashboard name" maxlength="36" value="${esc(board.name)}"></label>`:''
+  const themes=[['light','Apricot'],['dark','Lagoon'],['system','System']].map(([id,label])=>
+   btn('appearance:'+id,'<span class="swatch '+id+'">'+icon(id==='system'?'monitor':id==='light'?'sun':'moon')+'</span>'+label,'','','aria-pressed="'+((store['datehub.theme']||'light')===id)+'"')).join('')
+  return `<form id="settings" class="stack">
+   ${dashboard}
+   <div class="deviceSettings stack">
+   <h3>Appearance</h3><div class="themes" role="group" aria-label="Appearance">${themes}</div>
+   <h3>Preferences</h3>
+   ${preference('week','First day of the week',{sunday:'Sunday',monday:'Monday'})}
+   ${preference('format','Date format',{month:'Dec 27, 2026',day:'27 Dec 2026',iso:'2026-12-27'})}
+   ${preference('start','Start page',{home:'Home',dates:'Dates'})}
+   <small>Appearance and preferences apply only to this browser.</small>
+   </div><button class="primary">Save changes</button></form>`
+ }
+ case 'access':return accessFields()
+ case 'backups':
+  return '<small>Save a private copy of all dates and comments as a JSON file.</small>'+btn('export',icon('download')+'Download backup','act')+
+   '<h3>Restore from a backup</h3>'+(board.items.length?'<small>Import is available only on an empty dashboard.</small>':btn('import',icon('upload')+'Import backup','act'))
+ case 'about':return about()
+ }
+}
+function settings(section='general'){
+ const allowed=sections.filter(([id])=>role==='owner'||!['access','backups'].includes(id))
+ const active=allowed.find(([id])=>id===section)
+ if(!active)return
+ stopSharing()
+ const side=allowed.map(([id,label,symbol])=>
+  btn('panel:'+id,icon(symbol)+label,'','','aria-current="'+(id===section?'page':'false')+'"')).join('')
+ const options=allowed.map(([id,label])=>'<option value="'+id+'" '+(id===section?'selected':'')+'>'+label+'</option>').join('')
+ popup('Settings',`<div class="settingsLayout"><div class="settingsNav">${side}</div>
+ <div class="settingsBody stack"><h2 tabindex="-1">${active[1]}</h2>${settingsBody(section)}</div></div>
+ <div class="accountFooter flex"><div><strong>${esc(me)}</strong><small>${esc(account.email)} · ${esc(role)}</small></div>
+ ${btn('logout',icon('log-out')+'Sign out','act push','Sign out '+account.email)}</div>`)
+ $('#popupTitle').insertAdjacentHTML('afterend','<select id="sectionPicker" aria-label="Settings section">'+options+'</select>')
+ const picker=$('#sectionPicker')
+ picker.onchange=()=>settings(picker.value)
+ if(section==='about')loadLicenses()
+ if(section==='access')watchAccess()
+ if(picker.offsetWidth)picker.focus({preventScroll:true})
+ else $('.settingsBody h2').focus({preventScroll:true})
 }
 function navigate(p){
  const restore=p==='dates'&&(page==='detail'||page==='editor')&&back==='dates'
@@ -668,12 +777,8 @@ document.addEventListener('click',async e=>{
   e.preventDefault()
  }
  const [k,n,r]=b.dataset.key.split(':')
- if(k==='menu'){
- const menu=$('#menu');menu.hidden=!menu.hidden;b.setAttribute('aria-expanded',String(!menu.hidden));return
- }
  if(k==='theme'){
- dark=!dark;store['datehub.theme']=dark?'dark':'light';applyTheme()
- b.outerHTML=themeButton();paint();$('.mode').focus({preventScroll:true});map?.setStyle(mapStyle(dark));return
+ store['datehub.theme']=dark?'light':'dark';updateTheme();$('.mode').focus({preventScroll:true});return
  }
  if(k==='login'||k==='logout'){
   b.disabled=true
@@ -687,14 +792,19 @@ document.addEventListener('click',async e=>{
  }
  if(!board)return
  if(viewOnly&&['edit','new','react','done','delete','pick','uncomment'].includes(k))return
- if(role!=='owner'&&['share','copyURL','removeAccess','settings','export','import'].includes(k))return
+ if(role!=='owner'&&['copyURL','removeAccess','export','import'].includes(k))return
  // A failed save may reopen the editor, so let earlier saves finish first.
  if(['new','edit'].includes(k)&&saving){
   const start=session
   await queue
   if(start!==session||page==='editor'||viewOnly||k==='edit'&&!current())return
  }
- if(k==='share')return share()
+ if(k==='panel')return settings(n)
+ if(k==='appearance'){
+  store['datehub.theme']=n;updateTheme()
+  for(const button of modal.querySelectorAll('.themes button'))button.setAttribute('aria-pressed',String(button===b))
+  return
+ }
  if(k==='copyDate'&&page==='detail'){
   const url=dateURL(selected),start=session
   try{
@@ -772,7 +882,7 @@ document.addEventListener('click',async e=>{
  if(k==='edit'){draft={...current()};navigate('editor')}
  if(page==='dates'&&['filter','clearList'].includes(k))listAction(k,n)
  if(k==='delete'&&confirm('Delete this date and its comments?'))change(d=>d.items=d.items.filter(t=>t.id!==selected),()=>{page=back;scrollTo(0,0)})
- if(k==='done'&&current()?.s===1){if(finish(current())>today&&!confirm('Mark this date completed today instead of on its future date?'))return;change((d,t)=>{t.s=2;if(t.date>today)t.date=today;if(t.end>=today)t.end=t.date===today?'':today;record(t,'marked this completed for '+rangeText(t),me)})}
+ if(k==='done'&&current()?.s===1){if(finish(current())>today&&!confirm('Mark this date completed today instead of on its future date?'))return;change((d,t)=>{t.s=2;if(t.date>today)t.date=today;if(t.end>=today)t.end=t.date===today?'':today;record(t,'marked this completed for '+defaultRange(t),me)})}
 
  if(k==='uncomment'&&canDelete(current().comments[n])&&confirm('Delete this comment?'))change((d,t)=>{
   t.comments.splice(n,1)
@@ -840,7 +950,19 @@ document.addEventListener('submit',async e=>{
  break
  }
  case 'settings':
- if(role==='owner'&&a.name)change(d=>d.name=a.name)
+ for(const name of ['week','format','start'])store['datehub.'+name]=a[name]
+ if(role==='owner'&&a.name&&a.name!==board.name){
+  if(page==='editor'){
+   const fields=$('#editor').elements
+   draft={...draft,...Object.fromEntries(new FormData($('#editor'))),s:+fields.s.value,date:fields.date.value,end:fields.end.value,multi:$('#multi').checked}
+  }
+  change(d=>d.name=a.name,undefined,undefined,'Dashboard name saved.')
+ }else{
+  modal.close()
+  if(page==='editor')scheduleFields()
+  else render()
+  say('Preferences saved on this device.')
+ }
  break
  case 'comment':
  if(a.msg){

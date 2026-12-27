@@ -88,13 +88,14 @@ describe('dates and comments', () => {
       expect(MapView).toHaveBeenCalledWith(expect.objectContaining({ scrollZoom: true, touchZoomRotate: true }))
       expect(disableRotation).toHaveBeenCalledOnce()
       const light = MapView.mock.calls[0][0].style
-      click('theme')
+      click('settings')
+      document.querySelector('[data-key="appearance:dark"]').click()
       const dark = setStyle.mock.calls[0][0]
       expect(dark.sources).toEqual(light.sources)
       const water = style => style.layers.find(layer => layer.id === 'lakes').paint['fill-color']
       expect(water(light)).toContain('#8ddbf6')
       expect(water(dark)).toContain('#12354d')
-      click('theme')
+      document.querySelector('[data-key="appearance:light"]').click()
       expect(setStyle).toHaveBeenLastCalledWith(light)
       expect(app.querySelector('#live').textContent).not.toContain('Map unavailable')
     } finally {
@@ -108,10 +109,63 @@ describe('dates and comments', () => {
     const logo = app.querySelector('header img[alt="DateHub"]')
     expect(logo.getAttribute('src')).toBe('./favicon.svg')
     expect(logo.closest('a, button, [data-key]')).toBeNull()
-    expect(app.querySelector('header').textContent).not.toContain('DateHub')
+    const header = app.querySelector('header')
+    expect(header.querySelector('[data-key=menu]')).toBeNull()
+    expect(header.querySelector('[data-key=settings]').getAttribute('aria-haspopup')).toBe('dialog')
+    expect(header.textContent).not.toContain('DateHub')
     logo.click()
     expect(app.querySelector('#rows')).not.toBeNull()
     click('home')
+    expect(app.querySelector('.dashTitle h2').textContent).toBe('Plans')
+  })
+
+  it('saves and displays the exact dashboard name, including DateHub', async () => {
+    await open([])
+    click('home')
+    for (const name of ['Our <weekends>', 'DateHub']) {
+      click('settings')
+      const form = document.querySelector('#settings')
+      const input = form.querySelector('input')
+      input.value = '   '
+      expect(input.validity.valid).toBe(false)
+      input.value = '  ' + name + '  '
+      form.requestSubmit()
+      expect(app.querySelector('.dashTitle h2').textContent).toBe(name)
+      await vi.waitFor(() => expect(toast()).toBe('Dashboard name saved.'))
+      expect(save.mock.lastCall[1].name).toBe(name)
+      click('settings')
+      expect(document.querySelector('#settings input').value).toBe(name)
+      document.querySelector('#modal').close()
+      document.querySelector('#toast').textContent = ''
+    }
+  })
+
+  it('preserves unfinished date ranges when renaming the dashboard', async () => {
+    await open([row(1, 'Trip', '2027-05-14')])
+    click('open:1')
+    click('edit')
+    app.querySelector('#multi').click()
+    app.querySelector('#editor').elements.title.value = 'Long trip'
+    click('settings')
+    const form = document.querySelector('#settings')
+    form.elements.name.value = 'New name'
+    form.requestSubmit()
+    expect(app.querySelector('#multi').checked).toBe(true)
+    expect(app.querySelector('#endField').hidden).toBe(false)
+    expect(app.querySelector('#editor').elements.title.value).toBe('Long trip')
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
+    expect(save.mock.lastCall[1].items[0].title).toBe('Trip')
+  })
+
+  it('restores the previous name if the dashboard save fails', async () => {
+    await open([])
+    save = vi.fn(async () => { throw Error('Offline') })
+    click('home')
+    click('settings')
+    const form = document.querySelector('#settings')
+    form.querySelector('input').value = 'New name'
+    form.requestSubmit()
+    await vi.waitFor(() => expect(toast()).toBe('Offline'))
     expect(app.querySelector('.dashTitle h2').textContent).toBe('Plans')
   })
 
@@ -121,8 +175,10 @@ describe('dates and comments', () => {
     document.head.append(favicon)
     try {
       await open([])
+      click('settings')
       for (const path of ['./favicon-lagoon.svg', './favicon.svg']) {
-        click('theme')
+        const mode = path.includes('lagoon') ? 'dark' : 'light'
+        document.querySelector('[data-key="appearance:' + mode + '"]').click()
         expect(favicon.getAttribute('href')).toBe(path)
         expect(app.querySelector('header img').getAttribute('src')).toBe(path)
       }
@@ -188,6 +244,120 @@ describe('dates and comments', () => {
     await open([row(1, 'Picnic', '')], 'editor', 'Owner', 'http://localhost:5000/#/dates/1x')
     expect(location.hash).toBe('#/dates')
     expect(app.querySelector('.thread')).toBeNull()
+  })
+
+  it('offers personal settings and licenses to viewers without administration controls', async () => {
+    await open([row(2, 'Dinner', '2027-02-01')], 'viewer', 'First Last')
+    click('settings')
+    const modal = document.querySelector('#modal')
+    expect(modal.open).toBe(true)
+    expect(modal.querySelector('.accountFooter').textContent).toContain('First Last')
+    expect(Array.from(modal.querySelectorAll('.settingsNav button'), b => b.textContent)).toEqual(['General', 'About DateHub'])
+    expect(modal.querySelector('#settings input[name=name]')).toBeNull()
+    expect(modal.querySelector('.settingsNav [data-key="panel:licenses"]')).toBeNull()
+    expect(modal.querySelector('[data-key="panel:access"]')).toBeNull()
+    const prefs = modal.querySelector('#settings')
+    prefs.elements.week.value = 'monday'
+    prefs.elements.format.value = 'iso'
+    prefs.elements.start.value = 'dates'
+    prefs.requestSubmit()
+    expect(localStorage['datehub.start']).toBe('dates')
+    expect(app.querySelector('#rows').textContent).toContain('2027-02-01')
+    click('home')
+    expect(app.querySelector('.days small').textContent).toBe('Mo')
+    click('settings')
+    expect(Array.from(modal.querySelectorAll('.themes button'), b => b.textContent)).toEqual(['Apricot', 'Lagoon', 'System'])
+    modal.querySelector('[data-key="appearance:system"]').click()
+    expect(localStorage['datehub.theme']).toBe('system')
+    const fetchData = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        libraries: [
+          { name: 'MapLibre GL JS', version: '5.24.2', license: 'BSD-3-Clause', url: 'https://maplibre.org/', notice: 1 },
+          { name: 'Test <component>', parent: 'MapLibre GL JS', license: 'MIT', url: 'javascript:alert(1)', notice: 2 },
+        ],
+        notices: ['', 'Map license', '<b>Plain text</b>'],
+      }),
+    }))
+    vi.stubGlobal('fetch', fetchData)
+    try {
+      modal.querySelector('[data-key="panel:about"]').click()
+      expect(modal.querySelector('.about .licenses h3').textContent).toBe('Open-source licenses')
+      expect(modal.querySelector('[data-key="panel:licenses"]')).toBeNull()
+      await vi.waitFor(() => expect(modal.querySelectorAll('#libraries details')).toHaveLength(2))
+      expect(fetchData).toHaveBeenCalledWith('./licenses.json')
+      expect(modal.querySelector('.licenses input, .licenses [download], #libraryCount')).toBeNull()
+      expect(modal.textContent).toContain('OpenStreetMap')
+      const [first, second] = modal.querySelectorAll('#libraries details')
+      expect(first.querySelector('summary').textContent).toContain('5.24.2')
+      expect(first.querySelector('a').href).toBe('https://maplibre.org/')
+      second.querySelector('summary').click()
+      expect(second.open).toBe(true)
+      expect(second.querySelector('pre').textContent).toBe('<b>Plain text</b>')
+      expect(second.querySelector('component,b,a')).toBeNull()
+      expect(modal.querySelector('.settingsNav [aria-current=page]').textContent).toBe('About DateHub')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('shows retry instructions if the library list cannot load', async () => {
+    await open([])
+    vi.stubGlobal('fetch', async () => ({ ok: false }))
+    try {
+      click('settings')
+      expect(document.querySelector('.settingsNav [data-key="panel:licenses"]')).toBeNull()
+      document.querySelector('[data-key="panel:about"]').click()
+      await vi.waitFor(() => expect(document.querySelector('#libraries').textContent).toContain('Could not load'))
+      expect(document.querySelector('#libraries [role=status]').textContent).toContain('Reopen About DateHub')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('combines general settings without writing personal preferences to the dashboard', async () => {
+    await open([])
+    click('settings')
+    const form = document.querySelector('#settings')
+    expect(form.querySelectorAll('.themes button')).toHaveLength(3)
+    expect(form.querySelector('input[name=name]').value).toBe('Plans')
+    form.elements.week.value = 'monday'
+    form.querySelector('[data-key="appearance:dark"]').click()
+    form.requestSubmit()
+    expect(localStorage['datehub.theme']).toBe('dark')
+    expect(localStorage['datehub.week']).toBe('monday')
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('switches sections using the compact selector and respects account permissions', async () => {
+    for (const role of ['owner', 'editor', 'viewer']) {
+      await open([], role)
+      click('settings')
+      const modal = document.querySelector('#modal')
+      const picker = modal.querySelector('#sectionPicker')
+      const options = Array.from(picker.options, option => option.value)
+      expect(options).toEqual(role === 'owner' ? ['general', 'access', 'backups', 'about'] : ['general', 'about'])
+      expect(picker.value).toBe('general')
+      if (role === 'owner') {
+        picker.value = 'backups'
+        picker.dispatchEvent(new Event('change'))
+        expect(modal.querySelector('[data-key=export]')).toBeTruthy()
+        expect(modal.querySelector('#sectionPicker').value).toBe('backups')
+        modal.querySelector('[data-key="panel:general"]').click()
+        expect(modal.querySelector('#sectionPicker').value).toBe('general')
+      }
+    }
+  })
+
+  it('keeps renaming and backups in separate owner sections', async () => {
+    await open([])
+    click('settings')
+    const modal = document.querySelector('#modal')
+    expect(modal.querySelector('#settings input').value).toBe('Plans')
+    modal.querySelector('[data-key="panel:backups"]').click()
+    expect(modal.querySelector('[data-key=export]')).toBeTruthy()
+    expect(modal.querySelector('[data-key=import]')).toBeTruthy()
   })
 
   it('lists the latest date first, ideas last, without numbers or sort controls', async () => {
@@ -369,7 +539,8 @@ describe('personal dashboard', () => {
     receive({ ...data, role: 'owner' })
     expect(app.textContent).toContain('Our weekends')
     expect(app.querySelector('[data-key=settings]')).toBeTruthy()
-    app.querySelector('[data-key=share]').click()
+    app.querySelector('[data-key=settings]').click()
+    document.querySelector('[data-key="panel:access"]').click()
     const modal = document.querySelector('#modal')
     expect(modal.querySelector('input[readonly]').value).toBe('http://localhost:5000/')
     updateSharing([])
@@ -396,8 +567,10 @@ describe('personal dashboard', () => {
     modal.dispatchEvent(new Event('close'))
     expect(unwatch).toHaveBeenCalledOnce()
     receive({ ...data, role: 'editor' })
-    expect(app.querySelector('[data-key=share]')).toBeNull()
-    expect(app.querySelector('[data-key=settings]')).toBeNull()
+    app.querySelector('[data-key=settings]').click()
+    expect(modal.querySelector('[data-key="panel:access"]')).toBeNull()
+    modal.close()
+    expect(app.querySelector('[data-key=settings]')).toBeTruthy()
     expect(app.querySelector('[data-key=new]')).toBeTruthy()
     const date = {
       id: 1, title: 'Picnic', s: 1, date: '2026-01-01', place: '', coords: '', labels: '', desc: '', author: 'Owner',
@@ -419,7 +592,8 @@ describe('personal dashboard', () => {
     const reaction = app.querySelector('[data-key="react:origin:1"]')
     expect(reaction.disabled).toBe(true)
     expect(reaction.getAttribute('aria-pressed')).toBe('true')
-    expect(app.querySelector('[data-key=logout]')).toBeTruthy()
+    app.querySelector('[data-key=settings]').click()
+    expect(modal.querySelector('[data-key=logout]')).toBeTruthy()
     fail({ code: 'permission-denied' })
     expect(app.textContent).not.toContain('Our weekends')
     expect(app.textContent).toContain('Switch Google account')
