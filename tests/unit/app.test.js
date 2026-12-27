@@ -89,6 +89,22 @@ describe('dates and comments', () => {
     expect(app.querySelector('.dashTitle h2').textContent).toBe('Plans')
   })
 
+  it('switches the header and favicon together between Apricot and Lagoon', async () => {
+    const favicon = document.createElement('link')
+    favicon.rel = 'icon'
+    document.head.append(favicon)
+    try {
+      await open([])
+      for (const path of ['./favicon-lagoon.svg', './favicon.svg']) {
+        click('theme')
+        expect(favicon.getAttribute('href')).toBe(path)
+        expect(app.querySelector('header img').getAttribute('src')).toBe(path)
+      }
+    } finally {
+      favicon.remove()
+    }
+  })
+
   it('lists the latest date first, ideas last, without numbers or sort controls', async () => {
     await open([row(4, 'Idea', ''), row(3, 'Old', '2025-01-01'), row(2, 'Later', '2027-05-01'), row(1, 'Soon', '2027-01-01')])
     expect(titles()).toEqual(['Later', 'Soon', 'Old', 'Idea'])
