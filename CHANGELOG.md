@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0
+
+- Copy a private link to any date and send it to someone who has access. It opens that date after sign-in and doesn't give anyone access.
+- Find everything in one Settings dialog behind the gear button: dashboard name, theme, access, backups and more.
+- Let the theme follow your device, and choose the first day of the week, the date format and the start page. These choices stay in your browser.
+- Explore a redesigned map in light and dark, with stations, landmarks, parks and places to eat as you zoom in.
+- Zoom the map with the mouse wheel or by pinching.
+- See the selected day on the calendar as bold, underlined text instead of a circle.
+- Read the licenses of the open-source libraries under About DateHub.
+- Get a security fix with the updated map library, MapLibre 5.24.2.
+- If you host DateHub and copy files by hand, include the new `app.bundle.css` and `licenses.json`.
+
 ## 0.2.0
 
 - Use your planner from an AI app, such as ChatGPT, Claude or Codex, with the new optional MCP server. It can find, show, add and edit dates. It can't delete dates, comment, share the planner or change settings.
