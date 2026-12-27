@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const maplibregl = vi.hoisted(() => ({}))
@@ -102,6 +103,25 @@ describe('dates and comments', () => {
       delete maplibregl.Map
       vi.unstubAllGlobals()
     }
+  })
+
+  it('blocks page zoom while keeping scrolling and passing pinches to the map', async () => {
+    await open([])
+    click('home')
+    const target = app.querySelector('#live')
+    const received = vi.fn()
+    target.addEventListener('touchmove', received)
+    const send = (type, touches) => {
+      const event = new Event(type, { bubbles: true, cancelable: true })
+      if (touches) event.touches = Array(touches).fill({})
+      target.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    expect(send('touchmove', 1)).toBe(false)
+    expect(send('touchmove', 2)).toBe(true)
+    expect(send('gesturestart')).toBe(true)
+    expect(received).toHaveBeenCalledTimes(2)
+    expect(readFileSync('public/styles.css', 'utf8')).toMatch(/^html,body,[^{]*\{touch-action:pan-x pan-y\}$/m)
   })
 
   it('keeps the icon-only header logo inert and preserves custom planner names', async () => {
