@@ -19,14 +19,13 @@ DateHub is a static single-page date planner. Any web host can serve `public/`, 
 | Unit tests                   | `npm test`            | Vitest, fast, no emulators                     |
 | Rules tests                  | `npm run test:rules`  | Needs Java 25+. Starts and stops the emulators itself. `PERMISSION_DENIED` logs are expected. |
 | Check a version bump         | `npm run release:check` | Compares against `origin/main`               |
-| Update MapLibre              | `npm run update:maplibre -- X.Y.Z` | Refreshes pins from the upstream release, installs with scripts disabled, checks policy, builds and tests |
 | Dependency policy            | `npm run deps:check`  | Exact versions, lockfile hashes, reviewed install scripts, SHA-pinned actions |
 
 Run `npm run build && npm test` after every change. Also run `npm run test:rules` when you touch `firestore.rules`, `src/cloud.js`, `src/store.js` or `mcp/`.
 
 ## Layout
 
-- `scripts/build.mjs` bundles the app. `scripts/licenses.mjs` generates the license inventory from esbuild metadata, installed npm packages and MapLibre’s source maps. Use `scripts/update-maplibre.mjs` through the npm command above for MapLibre updates. See docs/ARCHITECTURE.md for license checks. Without DATEHUB_WEB_CONFIG the result supports only the emulators. `scripts/configure.mjs` adds the Firebase settings to a bundle, also in a released site. `scripts/package.mjs` packs the release file, which never contains settings. `scripts/web-config.mjs` validates that configuration and the domains in DATEHUB_DOMAINS.
+- `scripts/build.mjs` bundles the app. `scripts/licenses.mjs` generates the license inventory from esbuild metadata and installed npm packages. See docs/ARCHITECTURE.md for license checks. Without DATEHUB_WEB_CONFIG the result supports only the emulators. `scripts/configure.mjs` adds the Firebase settings to a bundle, also in a released site. `scripts/package.mjs` packs the release file, which never contains settings. `scripts/web-config.mjs` validates that configuration and the domains in DATEHUB_DOMAINS.
 - `src/cloud.js`: the only Firebase module in the app (environment detection, Google auth, reads, transactional saves).
 - `src/backup.js`: shared dashboard validation. `tests/rules/restore.js` tests an import on demo-datehub. To test a real backup, set `DATEHUB_REHEARSAL_FILE` to its path, outside Git. It is only loaded into the emulators.
 - `src/dates.js` and `src/store.js`: date logic and transactional saves shared by the app and the MCP server. Keep browser and Firebase imports out of them.

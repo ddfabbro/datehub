@@ -51,7 +51,6 @@ Leave the `version` in `package.json` unchanged unless you're preparing a releas
 ├── scripts/
 │   ├── build.mjs           Bundles the app
 │   ├── licenses.mjs        Generates the browser license inventory and notices
-│   ├── update-maplibre.mjs Updates MapLibre and its dependency pins
 │   ├── prepare-auth.mjs    Renders the owner into the rules and auth configuration
 │   ├── check-deps.mjs      Dependency policy: exact versions, hashes, reviewed install scripts, SHA-pinned actions
 │   └── release-info.mjs    Validates stable releases
@@ -80,11 +79,6 @@ Add a test with every bug fix or behaviour change you can cover this way.
 Rules changes affect live planner data. Read [Security rules](docs/ARCHITECTURE.md#security-rules) before changing `firestore.rules`.
 
 ## Dependencies
-
-For MapLibre, run `npm run update:maplibre -- X.Y.Z` with the target release.
-This refreshes the npm overrides and tslib pin, installs with scripts disabled,
-then runs the dependency check, build and unit tests. Include both package files
-in the change. See [Browser licenses](docs/ARCHITECTURE.md#browser-licenses).
 
 Everything that runs in the build or in CI is pinned, and `npm run deps:check` (a required CI check) enforces it:
 

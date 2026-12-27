@@ -52,26 +52,22 @@ The app imports Lucide, markdown-it and MapLibre GL JS from npm. Esbuild
 emits MapLibre's stylesheet as `public/app.bundle.css`. Load it before
 `styles.css` so DateHub's map overrides take precedence.
 
-Run `npm run update:maplibre -- X.Y.Z` to update MapLibre. The command needs
-network access to read the release tag's package-lock.json from maplibre/maplibre-gl-js
-and install the selected npm packages. It copies exact dependency versions
-into MapLibre's npm overrides and pins tslib, which upstream bundles from
-its development dependencies. It disables install scripts, runs the dependency
-policy check, builds and runs unit tests. Changes to package.json and
-package-lock.json stay in the working tree if a later check fails.
+MapLibre ships precompiled JavaScript, so esbuild cannot see the packages inside
+it. The generator lists every package MapLibre declares, directly or indirectly,
+at the version in `package-lock.json`. A listed version can differ slightly from
+the bundled one, and some listed packages may not be in the bundle. `@types/*`
+and `@mapbox/jsonlint-lines-primitives` are skipped because their code is not
+shipped. If MapLibre bundles a package it does not declare, credit it by hand.
 
-Normal builds stay offline. MapLibre ships precompiled JavaScript, so the
-generator compares sources in its map with installed files. It traces
-the nested style-spec map to identify modules retained in the final bundle.
 MapLibre and style-spec ship the same BSD terms and notices for Mapbox GL JS,
 glfx.js and d3-color. The generator checks their combined digest independent
 of section order, whitespace and MapLibre copyright years. This also handles
 style-spec packages declaring ISC while distributing BSD-3-Clause terms.
 The murmurhash-js notice comes from its README.
 
-A version bump alone needs no license review. Investigate changed terms,
-missing or unsupported maps and mismatched sources before accepting an update.
-Do not replace a digest without checking the revised notices.
+A version bump alone needs no license review. Investigate changed terms and
+missing license files before accepting an update. Do not replace a digest
+without checking the revised notices.
 
 Firebase and Feather (via Lucide) omit full license
 texts. The build finds the standard Apache 2.0 and MIT terms in installed

@@ -1,24 +1,7 @@
 import { readFileSync } from 'node:fs'
-import { updatePins } from '../../scripts/update-maplibre.mjs'
 import { build } from 'esbuild'
 import { expect, it } from 'vitest'
 import { inventory, mapLibreSections, packageRoots } from '../../scripts/licenses.mjs'
-
-it('refreshes MapLibre pins only from the requested release', () => {
-  const pkg = { dependencies: {}, devDependencies: {}, overrides: { 'maplibre-gl': { stale: '1.0.0' } } }
-  const packages = {
-    '': { name: 'maplibre-gl', version: '6.1.2', dependencies: { earcut: '^3', '@types/geojson': 'latest' } },
-    'node_modules/earcut': { version: '3.0.2' },
-    'node_modules/tslib': { version: '2.8.1' },
-  }
-  expect(() => updatePins(pkg, '6.1.3', { packages })).toThrow('release lockfile')
-  updatePins(pkg, '6.1.2', { packages })
-  expect(pkg.dependencies['maplibre-gl']).toBe('6.1.2')
-  expect(pkg.devDependencies.tslib).toBe('2.8.1')
-  expect(pkg.overrides['maplibre-gl']).toEqual({ earcut: '3.0.2' })
-  packages['node_modules/earcut'].version = '^3'
-  expect(() => updatePins(pkg, '6.1.2', { packages })).toThrow('exact')
-})
 
 it('accepts reordered MapLibre notices and detects missing or changed terms', () => {
   const text = readFileSync('node_modules/maplibre-gl/LICENSE.txt', 'utf8').replaceAll('\r\n', '\n')
@@ -57,6 +40,9 @@ it('indexes the browser build, MapLibre components and shared license texts', as
     expect(entry.url).toMatch(/^https:\/\//)
     expect(notices[entry.notice].length).toBeGreaterThan(400)
   }
+  // Packages precompiled into MapLibre, including indirect ones.
+  expect(names).toEqual(expect.arrayContaining(['kdbush', 'resolve-protobuf-schema', 'tslib']))
+  expect(names).not.toContain('@types/geojson')
   const find = name => libraries.find(entry => entry.name === name)
   expect(find('@maplibre/maplibre-gl-style-spec').license).toBe('BSD-3-Clause')
   expect(find('@maplibre/mlt').license).toContain('MIT')
