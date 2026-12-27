@@ -22,7 +22,7 @@ export const json = (body, status = 200, headers = {}) =>
 
 function page(title, body, status = 200, headers = {}) {
   return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>Datehub</title><style>body{font:16px/1.5 system-ui;max-width:26rem;margin:15vh auto;padding:0 1rem;color:#17242b}
+<title>DateHub</title><style>body{font:16px/1.5 system-ui;max-width:26rem;margin:15vh auto;padding:0 1rem;color:#17242b}
 h1{font-size:1.4rem}button{font:inherit;padding:.6rem 1.2rem;border-radius:.4rem;border:1px solid #17242b;background:#17242b;color:#fff;cursor:pointer}
 li{margin:.3rem 0}</style></head><body><h1>${title}</h1>${body}</body></html>`, {
     status,
@@ -118,7 +118,7 @@ export function createOAuth({ settings, seal: { seal, unseal }, identity, hasAcc
     const nonce = random()
     const app = new URL(redirectUri)
     const name = app.protocol === 'https:' ? `<strong>${escape(app.hostname)}</strong>` : 'A program on <strong>this computer</strong>'
-    return page('Connect to Datehub', `<p>${name} wants to use your Datehub planner. It could:</p>
+    return page('Connect to DateHub', `<p>${name} wants to use your DateHub planner. It could:</p>
 <ul><li>read all dates, comments and history</li><li>add dates and edit them, if you are an editor or the owner</li></ul>
 <p>It can’t delete dates, share the planner or change settings. Continue only if you just asked for this.</p>
 <form method="post" action="/consent"><input type="hidden" name="request" value="${seal('consent', { ...request, nonce }, 10 * MINUTES)}">
@@ -147,7 +147,7 @@ export function createOAuth({ settings, seal: { seal, unseal }, identity, hasAcc
       return problem('Google sign-in or the planner did not answer as expected.', 502)
     }
     if (!allowed) {
-      return problem('This Google account cannot open the planner. If you were invited, open Datehub in your browser and sign in there once.', 403)
+      return problem('This Google account cannot open the planner. If you were invited, open DateHub in your browser and sign in there once.', 403)
     }
     const { clientId, redirectUri, challenge } = pending
     const code = seal('code', { id: random(), clientId, redirectUri, challenge, refreshToken: session.refreshToken, ends: now() + LIMIT * 1000 }, MINUTES)
@@ -185,7 +185,7 @@ export function createOAuth({ settings, seal: { seal, unseal }, identity, hasAcc
   }
 
   const metadata = {
-    '/.well-known/oauth-protected-resource': { resource, authorization_servers: [issuer], scopes_supported: ['planner'], bearer_methods_supported: ['header'], resource_name: 'Datehub' },
+    '/.well-known/oauth-protected-resource': { resource, authorization_servers: [issuer], scopes_supported: ['planner'], bearer_methods_supported: ['header'], resource_name: 'DateHub' },
     '/.well-known/oauth-authorization-server': {
       issuer, authorization_endpoint: `${issuer}/authorize`, token_endpoint: `${issuer}/token`, registration_endpoint: `${issuer}/register`,
       response_types_supported: ['code'], grant_types_supported: ['authorization_code', 'refresh_token'],

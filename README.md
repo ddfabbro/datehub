@@ -1,15 +1,15 @@
-# Datehub
+# DateHub
 
 [![CI](https://github.com/ddfabbro/datehub/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ddfabbro/datehub/actions/workflows/ci.yml?query=branch%3Amain)
 
-Datehub is a private date planner for two people, or a few. Collect ideas for
+DateHub is a private date planner for two people, or a few. Collect ideas for
 dates, put them on a shared calendar, talk about them, and see on a map where
 you have been.
 
 It is a small web app written in plain JavaScript. People sign in with their
 Google account.
 
-Datehub requires Firebase, which stores the data and handles sign-in. To put it
+DateHub requires Firebase, which stores the data and handles sign-in. To put it
 online you need a Firebase project of your own. The free plan is enough for a
 small group. The site itself is static, so you can host it anywhere.
 
@@ -42,7 +42,7 @@ Wait until it says that all emulators are ready. The first start takes longer,
 because it downloads the emulators. Then open http://localhost:5000.
 
 There is no sign-in on your machine. You go straight to the dashboard as
-test@example.com, the owner of a test planner. A hosted Datehub always asks for
+test@example.com, the owner of a test planner. A hosted DateHub always asks for
 a Google account.
 
 Press Ctrl+C to stop. Everything you added is then deleted, so each start gives

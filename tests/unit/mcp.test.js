@@ -87,7 +87,7 @@ it('never shares a session between people whose tokens look alike to Firebase', 
   const settings = { projectId: 'demo-datehub', apiKey: 'demo', emulator: { auth: '127.0.0.1:1', firestore: '127.0.0.1:1' } }
   // Firebase names its sessions with a 32-bit hash, and these two have the same one.
   const results = await Promise.allSettled([openPlanner(settings, 'Aa'), openPlanner(settings, 'BB')])
-  expect(results[1].reason.message).toBe('Datehub is busy. Try again.')
+  expect(results[1].reason.message).toBe('DateHub is busy. Try again.')
   vi.restoreAllMocks()
 })
 

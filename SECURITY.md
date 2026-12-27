@@ -10,7 +10,7 @@ If the form is unavailable, open an issue titled **Private contact requested** a
 
 ## Scope
 
-Datehub uses verified Google sign-in and [Firestore rules](docs/ARCHITECTURE.md). Please report ways to compromise access, including attempts to
+DateHub uses verified Google sign-in and [Firestore rules](docs/ARCHITECTURE.md). Please report ways to compromise access, including attempts to
 
 - claim ownership or accept another account's invitation,
 - bypass roles or keep access after revocation,

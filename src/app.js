@@ -160,7 +160,7 @@ function dashboard(){
  if(!t||t.date>linked.day||finish(t)<linked.day){linked.id=null;linked.day=''}
  }
  if(linked.day&&!linked.id)linked.id=onDay(linked.day)[0]?.id??null
- return `${heading(board.name==='Datehub'?'Dashboard':esc(board.name),'dashTitle')}<div id="focusRow" aria-live="polite">${banner()}</div><div class="cols linkedGrid ${linked.expanded?'expanded':''}"><div id="calSlot">${calendar()}</div>${places()}</div><div id="heatSlot">${heat()}</div>`
+ return `${heading(board.name==='DateHub'?'Dashboard':esc(board.name),'dashTitle')}<div id="focusRow" aria-live="polite">${banner()}</div><div class="cols linkedGrid ${linked.expanded?'expanded':''}"><div id="calSlot">${calendar()}</div>${places()}</div><div id="heatSlot">${heat()}</div>`
 }
 function updateLinked(){
  $('#focusRow').innerHTML=banner()
@@ -478,7 +478,7 @@ function themeButton(){
  return btn('theme',icon(dark?'sun':'moon'),'mode',dark?'Switch to light mode':'Switch to dark mode')
 }
 function header(inside){
- const brand='<img class="logo" src="'+logoPath()+'" alt="Datehub" draggable="false">'
+ const brand='<img class="logo" src="'+logoPath()+'" alt="DateHub" draggable="false">'
  const tabs=inside?'<nav class="flex">'+btn('home',icon('house')+'Home',page==='home'?'on':'')+btn('dates',icon('circle-dot')+'Dates',page!=='home'?'on':'')+'</nav>':''
  const profile=inside?'<div class="menuWrap">'+btn('menu','<span class="adminIcon">'+icon('settings')+'</span>'+icon('chevron-down'),'menuTrigger','Dashboard menu','aria-controls="menu" aria-expanded="false"')+'<div id="menu" class="box" hidden>'+(role==='owner'?btn('share',icon('users')+'Share')+btn('settings',icon('sliders-horizontal')+'Manage'):'')+btn('logout',icon('log-out')+'Sign out','','Sign out '+account.email)+'</div></div>':''
  const actions=themeButton()+profile

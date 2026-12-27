@@ -14,7 +14,7 @@ describe('owner and provider configuration', () => {
 
   it('enables only Google sign-in', () => {
     expect(configureGoogle('support@example.org').providers).toEqual({
-      googleSignIn: { supportEmail: 'support@example.org', oAuthBrandDisplayName: 'Datehub' },
+      googleSignIn: { supportEmail: 'support@example.org', oAuthBrandDisplayName: 'DateHub' },
     })
     expect(() => configureGoogle('')).toThrow()
   })

@@ -1,4 +1,4 @@
-# Use Datehub from an AI assistant
+# Use DateHub from an AI assistant
 
 The MCP server lets an assistant, such as Claude or Codex, read your planner, add dates and edit them. It's optional and runs online next to your site. Each person signs in with their own Google account, and `firestore.rules` gives the assistant the same access that person has in the app.
 
@@ -22,7 +22,7 @@ Your address is the server's address followed by `/mcp`. You must have opened th
 
 ## Host the server
 
-You need a working Datehub ([HOSTING.md](HOSTING.md)) and a host that runs Node.js 24 behind HTTPS.
+You need a working DateHub ([HOSTING.md](HOSTING.md)) and a host that runs Node.js 24 behind HTTPS.
 
 ### 1. Allow the server to use Google sign-in
 
@@ -56,7 +56,7 @@ It works on services that start on demand, such as Cloud Run. Allow public acces
 ## Security
 
 - The server stores nothing and has no admin access. What it needs is encrypted with `DATEHUB_MCP_KEY` inside the tokens that each AI app keeps.
-- Removing someone in Datehub ends the access of their assistant at once.
+- Removing someone in DateHub ends the access of their assistant at once.
 - Disconnecting an app makes it forget its token, but the server can't cancel a single token. A sign-in ends after 30 days without use, and after 90 days in any case. If one may have leaked, or the key has, change `DATEHUB_MCP_KEY`: everyone has to connect again.
 
 ## Try it on your machine

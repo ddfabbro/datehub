@@ -27,7 +27,7 @@ test('the single dashboard is restricted to its configured Google owner and memb
   const deny = promise => assert.rejects(promise, e => e.code === 'permission-denied')
   try {
     const [owner, member, anonymous, stranger] = await Promise.all([session(true, true), session(), session(false), session()])
-    const meta = { name: 'Datehub', next: 2, rev: 1, catalog: [] }
+    const meta = { name: 'DateHub', next: 2, rev: 1, catalog: [] }
     const date = { id: 1, title: 'Picnic', s: 0, date: '', place: '', coords: '', labels: '', desc: '', comments: [] }
     const grant = doc(owner.root, 'members', member.uid)
     await deny(setDoc(stranger.root, { ownerUid: stranger.uid }))
@@ -51,7 +51,7 @@ test('the single dashboard is restricted to its configured Google owner and memb
     assert.deepEqual((await getDocFromServer(owner.root)).data(), { ownerUid: owner.uid })
     await deny(updateDoc(owner.root, { ownerUid: stranger.uid }))
     await deny(deleteDoc(owner.root))
-    assert.equal(empty.board.name, 'Datehub')
+    assert.equal(empty.board.name, 'DateHub')
     assert.equal(empty.rev, 1)
     assert.deepEqual(empty.board.items, [])
     const rev = await rehearseRestore(cloud, open, empty, date)
