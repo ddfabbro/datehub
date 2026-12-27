@@ -27,6 +27,7 @@
     "test:watch": "vitest --project unit",
     "test:rules": "node scripts/prepare-auth.mjs --emulator && firebase --config firebase.emulator.json emulators:exec --project demo-datehub --only auth,firestore \"vitest run --project rules\"",
     "test:all": "npm test && npm run test:rules",
+    "update:maplibre": "node scripts/update-maplibre.mjs",
     "deps:check": "node scripts/check-deps.mjs",
     "release:check": "node scripts/release-info.mjs --base origin/main"
   },

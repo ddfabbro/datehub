@@ -45,6 +45,14 @@ The app imports Lucide, markdown-it and MapLibre GL JS from npm. Esbuild
 emits MapLibre's stylesheet as `public/app.bundle.css`. Load it before
 `styles.css` so DateHub's map overrides take precedence.
 
+Run `npm run update:maplibre -- X.Y.Z` to update MapLibre. The command needs
+network access to read the release tag's package-lock.json from maplibre/maplibre-gl-js
+and install the selected npm packages. It copies exact dependency versions
+into MapLibre's npm overrides and pins tslib, which upstream bundles from
+its development dependencies. It disables install scripts, runs the dependency
+policy check, builds and runs unit tests. Changes to package.json and
+package-lock.json stay in the working tree if a later check fails.
+
 Normal builds stay offline. MapLibre ships precompiled JavaScript, so the
 generator compares sources in its map with installed files. It traces
 the nested style-spec map to identify modules retained in the final bundle.
