@@ -354,21 +354,18 @@ dialog::backdrop{background:#42232c55}
 .datehub nav{height:100%;gap:10px}
 .datehub nav button{height:100%;padding:2px 10px 0;border-bottom:3px solid transparent;font-weight:550}
 .datehub nav button.on{border-color:var(--accent);font-weight:700}
-.datehub .menuWrap{position:relative}
-.datehub .menuTrigger{gap:3px;border-radius:20px}
-.datehub .adminIcon{width:34px;height:34px;display:grid;place-items:center;border-radius:50%;background:var(--selection);color:var(--statusInk);font-weight:700;border:1px solid var(--accent)}
-.datehub #menu{position:absolute;top:calc(100% + 8px);right:0;width:164px;padding:6px;box-shadow:0 9px 32px #002b3626}
-.datehub #menu button{width:100%;justify-content:flex-start;padding:10px;gap:10px;border-radius:5px}
+.datehub .topNav .gear{width:42px;height:42px;border-radius:9px}
+.datehub .topNav .gear:hover{background:var(--paper)}
+.datehub .gear svg{width:20px;height:20px}
 .datehub .topNav .mode{width:36px;height:36px;border-radius:50%;color:var(--sub)}
 .datehub .topNav .mode:hover{background:var(--paper);color:var(--ink)}
-@container(max-width:420px){.datehub .topNav nav svg,.datehub .menuTrigger>svg{display:none}.datehub .topNav nav button{padding-inline:4px}.datehub .topNav{gap:8px}.datehub .topNav .push{gap:3px}}
-.datehub #menu button:hover,.datehub button.mode:hover{background:var(--wash)}
+@container(max-width:420px){.datehub .topNav nav svg{display:none}.datehub .topNav nav button{padding-inline:4px}.datehub .topNav{gap:8px}.datehub .topNav .push{gap:3px}}
 .datehub .dashTitle h2{overflow-wrap:anywhere}
 .datehub .dashTitle .primary{flex:none}
 .datehub .days{grid-template-rows:30px repeat(6,36px)}
 .datehub .activityBody{display:grid;grid-template-columns:minmax(0,1fr) 74px;gap:15px;padding:0 16px}
 .datehub .graphScroll{overflow-x:auto;scrollbar-width:thin;overscroll-behavior-inline:contain;padding:3px}
-/* A leap year starting on Saturday spans 54 Sunday-based weeks. */
+/* A leap year starting on the last day of the chosen week spans 54 weeks. */
 .datehub .activity :is(.heat,.heatMonths){display:grid;min-width:740px;margin:0;grid-template-columns:repeat(54,minmax(0,1fr));gap:3px}
 .datehub .activity .heat{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);grid-template-rows:repeat(7,auto);align-items:center}
 .datehub .activity .heat :is(button,i){width:100%;min-height:0}
@@ -382,7 +379,7 @@ dialog::backdrop{background:#42232c55}
 dialog.datehub{overflow-y:auto;max-height:90dvh}
 @container(max-width:675px){
 .datehub .topNav{width:94%;gap:clamp(6px,3vw,14px);height:57px}
-.datehub .topNav :is(.mode,.menuTrigger){min-width:40px;min-height:44px}
+.datehub .topNav :is(.mode,.gear){min-width:40px;min-height:44px}
 .datehub nav{gap:4px}
 .datehub nav button{padding-inline:6px}
 .datehub .activityBody{grid-template-columns:minmax(0,1fr) 55px;gap:7px;padding:0 9px}
@@ -391,7 +388,7 @@ dialog.datehub{overflow-y:auto;max-height:90dvh}
 .datehub .listTools .searchBox input{font-size:16px}
 .datehub .heatFoot .legend{display:flex;align-items:center;flex-wrap:wrap}
 }
-@container(max-width:360px){.datehub nav svg,.datehub .menuTrigger>svg{display:none}}
+@container(max-width:360px){.datehub nav svg{display:none}}
 .datehub .googleButton{justify-content:center;gap:10px;min-height:40px;padding:0 12px;border:1px solid #747775;border-radius:4px;background:#fff;color:#1f1f1f;font:500 14px/20px Roboto,Arial,sans-serif;letter-spacing:.25px}
 .datehub .googleButton:hover{background:#f7f8f8;color:#1f1f1f;box-shadow:0 1px 2px #3c40434d}
 .datehub .googleButton:disabled{opacity:.6;cursor:default}
@@ -419,8 +416,7 @@ dialog.datehub{overflow-y:auto;max-height:90dvh}
 .datehub .graphScroll::-webkit-scrollbar{display:none}
 .datehub .years button{min-height:38px}
 @media(max-width:700px){.datehub :is(input,select,textarea):not([type=checkbox]){font-size:16px!important}}
-.datehub .menuTrigger:focus-visible{outline:2px solid var(--link)}
-.datehub .adminIcon svg{width:19px;height:19px;stroke-width:2}
+.datehub .gear:focus-visible{outline:2px solid var(--link)}
 
 /* Shared date fields and calendar dialog */
 .datehub .dateField{display:grid;gap:7px;font-size:13px;font-weight:600}
@@ -487,4 +483,70 @@ dialog.datehub.datePicker{width:min(390px,94vw);max-height:94dvh;background:var(
 }
 @container(max-width:290px){
  .datehub #calSlot .line>svg{display:none}
+}
+
+/* Account and settings */
+.datehub .accountFooter{padding:9px 14px;border-top:1px solid var(--line);background:var(--paper)}
+.datehub .accountFooter div{min-width:0}
+.datehub .accountFooter :is(strong,small){display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.datehub .accountFooter button{flex:none}
+dialog.datehub:has(.settingsLayout){width:min(614px,94vw);height:min(512px,92dvh);max-height:92dvh;background:var(--paper);overflow:hidden}
+dialog.datehub[open]:has(.settingsLayout){display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+.datehub:has(.settingsLayout)>.pickerTitle{padding:5px 14px}
+.datehub #sectionPicker{display:none}
+.datehub .settingsLayout{display:grid;grid-template-columns:164px minmax(0,1fr);grid-template-rows:minmax(0,1fr);border-top:1px solid var(--line)}
+.datehub .settingsNav{padding:12px 8px;background:var(--cream);border-right:1px solid var(--line);overflow:auto}
+.datehub .settingsNav button{width:100%;justify-content:flex-start;padding:10px 8px;border-radius:7px;gap:8px;font-size:13px}
+.datehub .settingsNav button[aria-current=page]{background:var(--selection);font-weight:600;color:var(--statusInk)}
+.datehub .settingsBody{padding:14px 18px;overflow:auto;overflow-wrap:anywhere;overscroll-behavior:contain}
+.datehub .settingsBody,.datehub .settingsBody .stack{gap:12px}
+.datehub .settingsBody h2{font-size:17px;outline:none}
+.datehub .settingsBody .primary,.datehub .settingsBody>.act{justify-self:start;min-height:36px}
+.datehub .settingsBody :is(input,select){padding-block:5px;font-size:14px}
+.datehub .settingsBody #settings{gap:10px}
+.datehub .settingsBody .deviceSettings{gap:8px}
+.datehub .deviceSettings h3{font-size:13px;letter-spacing:0}
+.datehub .deviceSettings h3:not(:first-child){margin-top:5px}
+.datehub #settings>label+.deviceSettings{border-top:1px solid var(--line);padding-top:10px}
+.datehub #settings label{grid-template-columns:minmax(0,1fr) 53%;align-items:center;font-weight:500}
+.datehub .themes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.datehub .themes button{gap:6px;padding:5px 3px;min-height:40px;border-radius:8px;border:1px solid var(--line);font-size:13px}
+.datehub .themes button[aria-pressed=true]{border-color:var(--accent);background:var(--selection);color:var(--statusInk);font-weight:600}
+.datehub .swatch{display:grid;place-items:center;width:24px;height:24px;background:#ffe9da;color:#a23252;border-radius:6px}
+.datehub .swatch.dark{background:#10424b;color:#90d6bc}
+.datehub .swatch.system{background:var(--empty);color:var(--ink)}
+.datehub .about a{display:inline-flex;gap:3px;align-items:center;color:var(--link);font-weight:600;text-underline-offset:3px}
+.datehub .about a svg{width:14px;height:14px}
+.datehub .settingsNav button svg{flex:none}
+.datehub .licenses{gap:12px;border-top:1px solid var(--line);padding-top:16px}
+.datehub .licenses a{font-size:13px}
+.datehub #libraries{border-block:1px solid var(--line)}
+.datehub #libraries:empty{display:none}
+.datehub #libraries details+details{border-top:1px solid var(--line)}
+.datehub #libraries summary{display:flex;align-items:center;gap:10px;padding:10px 6px;font-weight:400;list-style:none}
+.datehub #libraries summary::-webkit-details-marker{display:none}
+.datehub #libraries summary:focus-visible{outline-offset:-2px}
+.datehub #libraries summary:hover,.datehub #libraries details[open] summary{background:var(--wash)}
+.datehub #libraries summary span{flex:1;min-width:0}
+.datehub #libraries summary small{display:block;font-variant-numeric:tabular-nums}
+.datehub #libraries summary>small{max-width:32%;text-align:right}
+.datehub #libraries summary svg{flex:none;color:var(--sub)}
+.datehub #libraries details[open] summary svg{transform:rotate(180deg)}
+.datehub .notice{padding:10px;background:var(--cream)}
+.datehub .notice pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.55 ui-monospace,monospace;margin:8px 0 0}
+.datehub .mapCredits h3{margin-bottom:4px;font-size:14px}
+@container(max-width:570px){
+ .datehub .settingsLayout{grid-template-columns:minmax(0,1fr)}
+ .datehub .settingsNav,.datehub .settingsBody h2{display:none}
+ .datehub #sectionPicker{display:block;width:auto;max-width:60%;margin-left:auto;padding:6px;font-size:16px}
+ .datehub:has(.settingsLayout)>.pickerTitle{padding:7px 9px 7px 14px}
+ .datehub .settingsBody{padding:14px}
+ .datehub .themes button{font-size:12px;gap:4px}
+ .datehub .settingsBody :is(input,select){font-size:16px;padding-block:7px}
+ .datehub .licenses a{font-size:12px}
+}
+@container(max-width:320px){
+ .datehub .themes button{flex-direction:column}
+ .datehub #settings label{grid-template-columns:minmax(0,1fr)}
+ .datehub #sectionPicker{max-width:52%}
 }
