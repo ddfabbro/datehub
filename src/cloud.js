@@ -1,4 +1,5 @@
 import { valid } from './backup.js'
+import { metadata, readBoard, saveBoard, validateSize } from './store.js'
 import { initializeApp } from 'firebase/app'
 import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithCredential, signOut, onAuthStateChanged, connectAuthEmulator } from 'firebase/auth'
 import { getFirestore, connectFirestoreEmulator, doc, collection, getDocFromServer, getDocsFromServer, query, limit, onSnapshot, runTransaction } from 'firebase/firestore'
@@ -49,15 +50,6 @@ export function validateImport(data){
  if(Object.keys(data).some(k=>!['name','next','catalog','items'].includes(k)))throw Error('Unsupported backup fields. Nothing imported.')
  return {name:data.name,next:data.next,catalog:data.catalog||[],items:[...data.items].sort((a,b)=>b.id-a.id)}
 }
-function validateSize(data){
- const ids=new Set()
- for(const ticket of data.items){
-  if(ids.has(ticket.id)||ticket.id<=0)throw Error('The backup has missing or repeated date IDs.')
-  ids.add(ticket.id)
-  if(new TextEncoder().encode(JSON.stringify(ticket)).length>900000)throw Error('“'+ticket.title+'” is too large. Shorten its description or discussion.')
- }
-}
-const metadata=(board,rev)=>({name:board.name,next:board.next,catalog:board.catalog,rev})
 export function stop(){
  const c=active
  active=null
@@ -151,16 +143,15 @@ export async function subscribe(user,receive,fail){
   let role,docs,creating
   function deliver(){
    if(!role||!docs)return
-   const meta=docs.find(([id])=>id==='meta')?.[1]
-   if(!meta){
+   const planner=readBoard(docs)
+   if(!planner){
     if(!c.owner)return handle(Error('Ask the owner to open the dashboard first.'))
     if(!creating)creating=runTransaction(db,async tx=>{
      if(!(await tx.get(c.meta)).exists()&&current())tx.set(c.meta,metadata({name:'Datehub',next:1,catalog:[]},1))
     }).catch(handle)
     return
    }
-   const items=docs.filter(([id])=>id!=='meta').map(([,t])=>t).sort((a,b)=>b.id-a.id)
-   receive({rev:meta.rev,board:{name:meta.name,next:meta.next,catalog:meta.catalog,items},role})
+   receive({...planner,role})
   }
   watchContent(true)
   const planner=await opening
@@ -175,7 +166,6 @@ export async function subscribe(user,receive,fail){
   })
  }catch(e){handle(e)}
 }
-const changed=(a,b)=>JSON.stringify(a)!==JSON.stringify(b)
 export async function restore(before,data,version){
  const c=owned('restore a backup')
  const after=validateImport(data)
@@ -187,25 +177,9 @@ export async function restore(before,data,version){
 export async function save(before,after,version,restoring=false){
  const c=active
  if(!c)throw Error('Sign in first.')
- validateSize(after)
- const old=new Map(before.items.map(t=>[t.id,t]))
- const updates=after.items.filter(t=>changed(old.get(t.id),t))
- const ids=new Set(after.items.map(t=>t.id))
- const removed=before.items.filter(t=>!ids.has(t.id))
- if(updates.length+removed.length>450)throw Error('Make fewer changes in a single save.')
- await runTransaction(db,async tx=>{
-  const snap=await tx.get(c.meta)
-  if(snap.data().rev!==version)throw Error('Another editor saved first. Check the latest version and try again.')
-  if(restoring){
-   const targets=await Promise.all(updates.map(t=>tx.get(doc(c.content,String(t.id)))))
-   if(targets.some(d=>d.exists()))throw Error('A date already exists. Nothing imported.')
-  }
+ return saveBoard({db,content:c.content,doc,runTransaction},before,after,version,{restoring,check(){
   if(c!==active)throw Error('Account changed. Reopen the dashboard.')
-  tx.update(c.meta,metadata(after,version+1))
-  for(const t of updates)tx.set(doc(c.content,String(t.id)),t)
-  for(const t of removed)tx.delete(doc(c.content,String(t.id)))
- })
- return {rev:version+1}
+ }})
 }
 export function explain(e){
  const code=e?.code||''

@@ -4,7 +4,7 @@ Instructions for AI coding agents working in this repository. Human contributors
 
 ## Project
 
-Datehub is a static single-page date planner. Any web host can serve `public/`, at a domain root or in a folder, so keep asset paths relative. Firebase provides Google sign-in and stores a single planner. `firestore.rules` enforces access. There is no server code. Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before changing data access or rules.
+Datehub is a static single-page date planner. Any web host can serve `public/`, at a domain root or in a folder, so keep asset paths relative. Firebase provides Google sign-in and stores a single planner. `firestore.rules` enforces access. The site has no server code. The optional MCP server in `mcp/` runs separately. Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before changing data access or rules.
 
 ## Commands
 
@@ -12,19 +12,24 @@ Datehub is a static single-page date planner. Any web host can serve `public/`, 
 | ---------------------------- | --------------------- | ---------------------------------------------- |
 | Install                      | `npm ci`              | Node 24.22.3+ (`.nvmrc`), npm 11.19+. Never `npm install` without a reason: it can rewrite the lockfile. |
 | Build                        | `npm run build`       | `src/app.js` → `public/app.bundle.js` (git-ignored) |
+| Build the MCP server         | `npm run build:mcp`   | `mcp/main.js` → `dist/mcp/server.mjs` (git-ignored) |
+| Run the MCP server locally   | `npm run start:mcp`   | Needs `npm start` running. Long-running.       |
+| Build the release file       | `npm run package`     | Site and MCP server in one archive in `dist/release/` |
 | Run locally                  | `npm start`           | Builds, then starts the Hosting/Auth/Firestore emulators on the offline `demo-datehub` project. Long-running. |
 | Unit tests                   | `npm test`            | Vitest, fast, no emulators                     |
 | Rules tests                  | `npm run test:rules`  | Needs Java 25+. Starts and stops the emulators itself. `PERMISSION_DENIED` logs are expected. |
 | Check a version bump         | `npm run release:check` | Compares against `origin/main`               |
 | Dependency policy            | `npm run deps:check`  | Exact versions, lockfile hashes, reviewed install scripts, SHA-pinned actions |
 
-Run `npm run build && npm test` after every change. Also run `npm run test:rules` when you touch `firestore.rules` or `src/cloud.js`.
+Run `npm run build && npm test` after every change. Also run `npm run test:rules` when you touch `firestore.rules`, `src/cloud.js`, `src/store.js` or `mcp/`.
 
 ## Layout
 
-- `scripts/build.mjs` bundles the app. Without DATEHUB_WEB_CONFIG it supports only the emulators. `scripts/web-config.mjs` validates that configuration and the domains in DATEHUB_DOMAINS.
-- `src/cloud.js`: the only Firebase module (environment detection, Google auth, reads, transactional saves).
+- `scripts/build.mjs` bundles the app. Without DATEHUB_WEB_CONFIG the result supports only the emulators. `scripts/configure.mjs` adds the Firebase settings to a bundle, also in a released site. `scripts/package.mjs` packs the release file, which never contains settings. `scripts/web-config.mjs` validates that configuration and the domains in DATEHUB_DOMAINS.
+- `src/cloud.js`: the only Firebase module in the app (environment detection, Google auth, reads, transactional saves).
 - `src/backup.js`: shared dashboard validation. `tests/rules/restore.js` tests an import on demo-datehub. To test a real backup, set `DATEHUB_REHEARSAL_FILE` to its path, outside Git. It is only loaded into the emulators.
+- `src/dates.js` and `src/store.js`: date logic and transactional saves shared by the app and the MCP server. Keep browser and Firebase imports out of them.
+- `mcp/`: online MCP server ([docs/MCP.md](docs/MCP.md)). `oauth.js` signs in AI apps, `planner.js` reads and writes as the user, `server.js` defines the tools, `app.js` answers the requests and `main.js` starts it. It must not get tools that delete, share or change settings unless the user asks, or credentials that bypass `firestore.rules`. Never log tokens or dates.
 - `src/app.js`: UI, account state, navigation, rendering. It expects the `lucide` and `markdownit` globals that `public/index.html` inlines.
 - `public/index.html`: page shell with inlined vendor libraries. It's about 1.5 MB, so don't read it whole: search it instead.
 - `tests/unit/`: Vitest tests. `app.test.js` uses jsdom and stubs the vendor globals.

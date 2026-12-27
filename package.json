@@ -19,7 +19,10 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
+    "build:mcp": "node scripts/build-mcp.mjs",
+    "package": "npm run build && npm run build:mcp && node scripts/package.mjs",
     "start": "npm run build && node scripts/prepare-auth.mjs --emulator && firebase --config firebase.emulator.json emulators:start --project demo-datehub --only auth,firestore,hosting",
+    "start:mcp": "npm run build:mcp && node scripts/start-mcp.mjs",
     "test": "vitest run --project unit",
     "test:watch": "vitest --project unit",
     "test:rules": "node scripts/prepare-auth.mjs --emulator && firebase --config firebase.emulator.json emulators:exec --project demo-datehub --only auth,firestore \"vitest run --project rules\"",
@@ -28,7 +31,9 @@
     "release:check": "node scripts/release-info.mjs --base origin/main"
   },
   "dependencies": {
-    "firebase": "13.5.1"
+    "@modelcontextprotocol/server": "2.6.0",
+    "firebase": "13.5.1",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

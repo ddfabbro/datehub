@@ -1,0 +1,164 @@
+// Signs in to the bundled MCP server and uses it against the local demo project. Run with: npm run test:rules
+import assert from 'node:assert/strict'
+import { execFileSync, spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { once } from 'node:events'
+import { deleteApp, initializeApp } from 'firebase/app'
+import { connectAuthEmulator, GoogleAuthProvider, initializeAuth, signInWithCredential } from 'firebase/auth'
+import { connectFirestoreEmulator, deleteDoc, doc, getDocFromServer, getFirestore, setDoc, updateDoc, writeBatch } from 'firebase/firestore'
+import { afterAll, beforeAll, test } from 'vitest'
+
+const OWNER = 'test@example.com', VIEWER = 'viewer@example.com'
+const emptyDatabase = () =>
+  fetch('http://127.0.0.1:8080/emulator/v1/projects/demo-datehub/databases/(default)/documents', { method: 'DELETE' })
+const apps = []
+let server, logs = ''
+
+async function session(email) {
+  const app = initializeApp({ apiKey: 'demo-datehub', projectId: 'demo-datehub' }, `mcp-test-${email}`)
+  apps.push(app)
+  const auth = initializeAuth(app)
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true })
+  const db = getFirestore(app)
+  connectFirestoreEmulator(db, '127.0.0.1', 8080)
+  const name = email.split('@')[0]
+  const { user } = await signInWithCredential(auth, GoogleAuthProvider.credential(
+    JSON.stringify({ sub: email, email, email_verified: true, name })))
+  return { uid: user.uid, root: doc(db, 'planners/main') }
+}
+
+const PORT = 18787, SERVER = `http://127.0.0.1:${PORT}`
+const verifier = 'v'.repeat(43)
+const APP = 'http://localhost/callback'
+
+async function startServer() {
+  execFileSync(process.execPath, ['scripts/build-mcp.mjs'])
+  server = spawn(process.execPath, ['dist/mcp/server.mjs'], {
+    env: { ...process.env, DATEHUB_EMULATOR: '1', PORT }, stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  for (const stream of [server.stdout, server.stderr]) stream.on('data', text => { logs += text })
+  await once(server.stdout, 'data')
+}
+
+/** Signs in the way an AI app and a browser would. Returns the redirect to the app. */
+async function signIn(email) {
+  const post = (path, body, headers) => fetch(SERVER + path, { method: 'POST', body, headers, redirect: 'manual' })
+  const { client_id } = await (await post('/register', JSON.stringify({ redirect_uris: [APP] }))).json()
+  const page = await fetch(`${SERVER}/authorize?${new URLSearchParams({
+    client_id, redirect_uri: APP, response_type: 'code', state: 's', code_challenge_method: 'S256',
+    code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+  })}`)
+  const cookie = response => response.headers.get('set-cookie').split(';')[0]
+  const request = /name="request" value="([^"]+)"/.exec(await page.text())[1]
+  const google = await post('/consent', new URLSearchParams({ request }), { cookie: cookie(page) })
+  const next = new URL(google.headers.get('location'))
+  next.searchParams.set('code', email)
+  return { client_id, post, answer: await fetch(next, { headers: { cookie: cookie(google) }, redirect: 'manual' }) }
+}
+
+async function assistant(email) {
+  const { client_id, post, answer } = await signIn(email)
+  const code = new URL(answer.headers.get('location')).searchParams.get('code')
+  const token = async form => (await post('/token', new URLSearchParams({ client_id, ...form }))).json()
+  const first = await token({ grant_type: 'authorization_code', code, redirect_uri: APP, code_verifier: verifier })
+  // Work with a renewed token, which also proves that renewing works.
+  const { access_token } = await token({ grant_type: 'refresh_token', refresh_token: first.refresh_token })
+  let id = 1
+  async function request(method, params) {
+    const response = await post('/mcp', JSON.stringify({ jsonrpc: '2.0', id: id++, method, params }), {
+      authorization: `Bearer ${access_token}`, 'content-type': 'application/json',
+      accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-06-18',
+    })
+    const text = await response.text()
+    return JSON.parse(/^data: (\{.*)$/m.exec(text)?.[1] ?? text)
+  }
+  const { result } = await request('initialize', {
+    protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' },
+  })
+  assert.equal(result.serverInfo.name, 'datehub')
+  return {
+    request,
+    async call(name, args = {}) {
+      const { result, error } = await request('tools/call', { name, arguments: args })
+      if (error) return { error: error.message }
+      const text = result.content[0].text
+      return result.isError ? { error: text } : JSON.parse(text)
+    },
+  }
+}
+
+beforeAll(async () => {
+  await emptyDatabase()
+  // The emulator keeps accounts, and their names, from other test files.
+  await fetch('http://127.0.0.1:9099/emulator/v1/projects/demo-datehub/accounts', { method: 'DELETE' })
+  await startServer()
+})
+afterAll(async () => {
+  server?.kill()
+  await Promise.all(apps.map(app => deleteApp(app)))
+  await emptyDatabase()
+})
+
+test('an assistant reads and changes dates with the access of its user', async () => {
+  const owner = await session(OWNER), viewer = await session(VIEWER)
+  const meta = doc(owner.root, 'content/meta')
+  await setDoc(owner.root, { ownerUid: owner.uid })
+  await setDoc(meta, { name: 'Weekends', next: 1, catalog: [], rev: 1 })
+
+  const mine = await assistant(OWNER)
+  const { result } = await mine.request('tools/list')
+  assert.deepEqual(result.tools.map(t => t.name), ['list_dates', 'get_date', 'add_date', 'edit_date'])
+
+  const added = await mine.call('add_date', { title: 'Picnic', date: '2030-01-09', place: 'Park' })
+  assert.equal(added.status, 'scheduled')
+  assert.equal(added.added_by, 'test')
+  // Requests that arrive together must not overwrite each other.
+  await Promise.all(['Museum', 'Cinema', 'Hike'].map(title => mine.call('add_date', { title })))
+  const all = await mine.call('list_dates')
+  assert.equal(all.planner, 'Weekends')
+  assert.deepEqual(all.dates.map(t => t.title).sort(), ['Cinema', 'Hike', 'Museum', 'Picnic'])
+  assert.equal(new Set(all.dates.map(t => t.id)).size, 4)
+
+  // A comment written by someone else in the meantime stays.
+  const stored = doc(owner.root, 'content', String(added.id))
+  const comments = [{ author: 'Sam', msg: 'Yes', date: '2026-01-01', reactions: {} }]
+  await updateDoc(stored, { comments })
+  await updateDoc(meta, { rev: (await getDocFromServer(meta)).data().rev + 1 })
+  const edited = await mine.call('edit_date', { id: added.id, date: '2030-01-10', description: 'Bring cake' })
+  assert.equal(edited.date, '2030-01-10')
+  assert.equal(edited.place, 'Park')
+  assert.deepEqual(edited.history.map(h => h.change), ['rescheduled this for Jan 10, 2030', 'edited the description'])
+  const saved = (await getDocFromServer(stored)).data()
+  assert.deepEqual(saved.comments, comments)
+  assert.equal(saved.date, '2030-01-10')
+
+  // Repeating an edit changes nothing.
+  const { rev } = (await getDocFromServer(meta)).data()
+  await mine.call('edit_date', { id: added.id, date: '2030-01-10' })
+  assert.equal((await getDocFromServer(meta)).data().rev, rev)
+  assert.match((await mine.call('edit_date', { id: 99, title: 'X' })).error, /no date with id 99/)
+  assert.match((await mine.call('edit_date', { id: added.id })).error, /which fields/)
+  assert.ok((await mine.call('add_date', { title: '' })).error)
+
+  const refused = await signIn(VIEWER)
+  assert.equal(refused.answer.status, 403)
+  await setDoc(doc(owner.root, 'invitations', VIEWER), { role: 'viewer' })
+  assert.equal((await signIn(VIEWER)).answer.status, 403)
+  const accept = writeBatch(viewer.root.firestore)
+  accept.set(doc(viewer.root, 'members', viewer.uid), { email: VIEWER, role: 'viewer' })
+  accept.delete(doc(viewer.root, 'invitations', VIEWER))
+  await accept.commit()
+  const theirs = await assistant(VIEWER)
+  assert.equal((await theirs.call('get_date', { id: added.id })).description, 'Bring cake')
+  assert.match((await theirs.call('edit_date', { id: added.id, title: 'Changed' })).error, /Access denied/)
+  assert.match((await theirs.call('add_date', { title: 'New' })).error, /Access denied/)
+  assert.equal((await getDocFromServer(stored)).data().title, 'Picnic')
+  assert.equal((await mine.call('list_dates')).total, 4)
+
+  // Removing someone in the app ends the access of their assistant at once.
+  await deleteDoc(doc(owner.root, 'members', viewer.uid))
+  assert.match((await theirs.call('list_dates')).error, /Access denied/)
+
+  // Refused requests must not put dates in the logs.
+  assert.doesNotMatch(logs, /Picnic|Changed|cake|@example/)
+})

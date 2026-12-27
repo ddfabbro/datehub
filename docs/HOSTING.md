@@ -5,7 +5,10 @@ Datehub has two parts:
 - **The site** is a folder of static files. Put it on any web host, on any domain.
 - **Sign-in and data** use a Firebase project you own. The free plan is enough.
 
-Run these steps from the repository root, after `npm ci`.
+Get the files in one of two ways:
+
+- **From a release:** unpack `datehub-X.Y.Z.tar.gz` and run these steps in its `site` folder. The site is already built and you don't need `npm ci`. Where a command says `npx firebase`, use `npx firebase-tools`.
+- **From the source:** run these steps from the repository root, after `npm ci`.
 
 ## 1. Create the Firebase project
 
@@ -34,6 +37,8 @@ DATEHUB_SUPPORT_EMAIL=you@gmail.com
 The owner must be a `@gmail.com` account, written as its primary address. The support address is shown on the Google sign-in screen.
 
 ## 3. Build the site and set up Firebase
+
+With the release files, run `scripts/configure.mjs` instead of `scripts/build.mjs` in the first command.
 
 ```sh
 node --env-file=.env.deploy.local scripts/build.mjs
@@ -74,4 +79,4 @@ The web configuration is public by design, but keep service account keys and the
 
 ## Updating
 
-Check out the [release](https://github.com/ddfabbro/datehub/releases) you want, then run `npm ci` and repeat steps 3 and 4.
+Get the [release](https://github.com/ddfabbro/datehub/releases) you want, as described at the top, and repeat steps 3 and 4.
