@@ -1,6 +1,6 @@
 # Use DateHub from an AI assistant
 
-The MCP server lets an assistant, such as Claude or Codex, read your planner, add dates and edit them. It's optional and runs online next to your site. Each person signs in with their own Google account, and `firestore.rules` gives the assistant the same access that person has in the app.
+The MCP server lets an assistant, such as Claude or Codex, read your planner, add and edit dates, and post comments. It's optional and runs online next to your site. Each person signs in with their own Google account, and `firestore.rules` gives the assistant the same access that person has in the app.
 
 | Tool         | What it does                                              |
 | ------------ | --------------------------------------------------------- |
@@ -8,10 +8,11 @@ The MCP server lets an assistant, such as Claude or Codex, read your planner, ad
 | `get_date`   | Shows one date with its description, comments and history |
 | `add_date`   | Adds an idea or a scheduled date                          |
 | `edit_date`  | Changes the fields you ask for                            |
+| `add_comment` | Posts Markdown `text` (up to 4,000 characters) on a date by `id` as the signed-in user |
 
 The assistant can set the same fields as the date form, including the emoji on the map (an emoji or a code such as `:ramen:`) and a full Google Maps link, which fills in the location. Short `maps.app.goo.gl` links don't work.
 
-It has no tool to delete dates, comment, share the planner or change settings, and asks assistants not to do that another way. An assistant that can control your browser or computer could still try, so read what it asks you to approve. The dates it reads are sent to the assistant you use.
+It has no tool to delete dates or comments, share the planner or change settings, and asks assistants not to do that another way. An assistant that can control your browser or computer could still try, so read what it asks you to approve. The dates it reads are sent to the assistant you use.
 
 ## Connect your assistant
 

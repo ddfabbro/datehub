@@ -107,7 +107,7 @@ test('an assistant reads and changes dates with the access of its user', async (
 
   const mine = await assistant(OWNER)
   const { result } = await mine.request('tools/list')
-  assert.deepEqual(result.tools.map(t => t.name), ['list_dates', 'get_date', 'add_date', 'edit_date'])
+  assert.deepEqual(result.tools.map(t => t.name), ['list_dates', 'get_date', 'add_date', 'edit_date', 'add_comment'])
 
   const added = await mine.call('add_date', { title: 'Picnic', date: '2030-01-09', place: 'Park' })
   assert.equal(added.status, 'scheduled')
@@ -131,6 +131,20 @@ test('an assistant reads and changes dates with the access of its user', async (
   const saved = (await getDocFromServer(stored)).data()
   assert.deepEqual(saved.comments, comments)
   assert.equal(saved.date, '2030-01-10')
+
+  const reply = await mine.call('add_comment', { id: added.id, text: '  Bring **tea**  ' })
+  const thread = (await getDocFromServer(stored)).data().comments
+  assert.deepEqual(thread.slice(0, -1), comments)
+  const { at, date } = thread.at(-1)
+  assert.equal(new Date(at).toISOString(), at)
+  assert.match(date, /^\d{4}-\d\d-\d\d$/)
+  assert.deepEqual(thread.at(-1), { author: 'test', msg: 'Bring **tea**', date, at, reactions: {} })
+  assert.deepEqual(reply.comments.at(-1), { by: 'test', text: 'Bring **tea**', at })
+  assert.deepEqual(reply.history, edited.history)
+  for (const text of ['   ', 'x'.repeat(4001)]) {
+    assert.ok((await mine.call('add_comment', { id: added.id, text })).error)
+  }
+  assert.match((await mine.call('add_comment', { id: 99, text: 'Hello' })).error, /no date with id 99/)
 
   // The pin and location can come from a code and a link.
   const pinned = await mine.call('edit_date', {
@@ -168,10 +182,16 @@ test('an assistant reads and changes dates with the access of its user', async (
   assert.equal((await getDocFromServer(stored)).data().title, 'Picnic')
   assert.equal((await mine.call('list_dates')).total, 4)
 
+  assert.match((await theirs.call('add_comment', { id: added.id, text: 'Coffee' })).error, /Access denied/)
+  assert.deepEqual((await theirs.call('get_date', { id: added.id })).comments, reply.comments)
+  await updateDoc(doc(owner.root, 'members', viewer.uid), { role: 'editor' })
+  const response = await theirs.call('add_comment', { id: added.id, text: 'Coffee' })
+  assert.equal(response.comments.at(-1).by, 'viewer')
+
   // Removing someone in the app ends the access of their assistant at once.
   await deleteDoc(doc(owner.root, 'members', viewer.uid))
   assert.match((await theirs.call('list_dates')).error, /Access denied/)
 
   // Refused requests must not put dates in the logs.
-  assert.doesNotMatch(logs, /Picnic|Changed|cake|@example/)
+  assert.doesNotMatch(logs, /Picnic|Changed|cake|Coffee|@example/)
 })
