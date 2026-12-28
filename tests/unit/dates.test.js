@@ -1,8 +1,23 @@
 import codes from 'emojibase-data/en/shortcodes/iamcal.json'
 import { describe, expect, it } from 'vitest'
 import { valid } from '../../src/backup.js'
-import { isEmoji, mapLink, recordEdit } from '../../src/dates.js'
+import { isEmoji, mapLink, reactionIndex, recordEdit, setReaction } from '../../src/dates.js'
 import { finishCode, readEmoji } from '../../src/emoji.js'
+
+describe('reaction ownership', () => {
+  it('keeps namesakes and legacy reactions separate', () => {
+    const post = { reactions: { '👍': ['Sam'] } }
+    expect(setReaction(post, '👍', 'a', 'Sam', false)).toBe(false)
+    setReaction(post, '👍', 'a', 'Sam', true)
+    setReaction(post, '👍', 'b', 'Sam', true)
+    setReaction(post, '👍', 'a', 'Sam', false)
+    expect(post.reactions['👍']).toEqual(['Sam', 'Sam'])
+    expect(reactionIndex(post, '👍', 'b')).toBe(1)
+    post.reactions['👍'].shift()
+    expect(setReaction(post, '👍', 'b', 'Sam', false)).toBe(false)
+    expect(post.reactions['👍']).toEqual(['Sam'])
+  })
+})
 
 describe('emoji codes', () => {
   it('reads codes, aliases, new emoji and pasted emoji', () => {

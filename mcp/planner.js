@@ -4,7 +4,7 @@ import { deleteApp, initializeServerApp } from 'firebase/app'
 import { connectAuthEmulator, inMemoryPersistence, initializeAuth } from 'firebase/auth'
 import { collection, connectFirestoreEmulator, doc, documentId, getDocs, getFirestore, query, runTransaction, setLogLevel, where } from 'firebase/firestore/lite'
 import { valid } from '../src/backup.js'
-import { addComment, addDate, compareDates, finish, key, mapLink, nights, point, recordEdit, reviseText, shiftDay, states, toDay } from '../src/dates.js'
+import { addComment, addDate, compareDates, finish, key, mapLink, nights, point, reactionEmoji, reactionIndex, recordEdit, reviseText, setReaction, shiftDay, states, toDay } from '../src/dates.js'
 import { readEmoji } from '../src/emoji.js'
 import { readBoard, saveBoard } from '../src/store.js'
 
@@ -158,17 +158,21 @@ export async function openPlanner(settings, idToken) {
   }
   const me = auth.currentUser.displayName || 'Member'
   const uid = auth.currentUser.uid
+  const reactions = post => reactionEmoji.filter(x => post.reactions?.[x]?.length).map(emoji => ({
+    emoji, count: post.reactions[emoji].length, mine: reactionIndex(post, emoji, uid) >= 0,
+  }))
   const details = t => ({
     ...summary(t),
     url: settings.siteUrl + '#/dates/' + t.id,
     ...(t.coords && { coordinates: t.coords }),
     description: t.desc,
     description_edited: !!t.versions?.length,
+    reactions: reactions(t),
     ...(t.author && { added_by: t.author }),
     ...(t.opened && { added_on: t.opened }),
     comments: t.comments.map(c => ({
       comment_id: commentId(t, c), by: c.author, at: c.at || c.date, text: c.msg,
-      mine: c.authorUid === uid, edited: !!c.versions?.length,
+      mine: c.authorUid === uid, edited: !!c.versions?.length, reactions: reactions(c),
     })),
     history: timeline(t),
   })
@@ -256,6 +260,14 @@ export async function openPlanner(settings, idToken) {
         if (comment.msg === text) return { date, unchanged: true }
         reviseText(comment, text, me)
         return { date }
+      })
+    },
+    react(id, comment_id, emoji, active) {
+      return change([id], board => {
+        const date = find(board, id)
+        const post = comment_id ? findComment(date, comment_id) : date
+        const changed = setReaction(post, emoji, uid, me, active)
+        return { date, unchanged: !changed }
       })
     },
     async edit(id, input) {

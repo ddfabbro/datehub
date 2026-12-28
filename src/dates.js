@@ -54,6 +54,25 @@ export function mapLink(s){
 const pictograph='\\p{Extended_Pictographic}(?:\\uFE0F|\\p{Emoji_Modifier})?[\\u{E0020}-\\u{E007F}]*'
 const oneEmoji=new RegExp('^(?:\\p{Regional_Indicator}{2}|[0-9#*]\\uFE0F?\\u20E3|'+pictograph+'(?:\\u200D'+pictograph+')*)$','u')
 export const isEmoji=s=>s.length<=limits.emoji&&oneEmoji.test(s)
+export const reactionEmoji=['❤️','👍','😍','🎉','😂','👀','🙌','😮']
+// An older client can change the name list without updating the IDs.
+export function reactionIds(post,emoji){
+ const ids=post.reactionUids?.[emoji]
+ return ids?.length===post.reactions?.[emoji]?.length?ids:undefined
+}
+export function reactionIndex(post,emoji,uid){
+ return reactionIds(post,emoji)?.indexOf(uid)??-1
+}
+export function setReaction(post,emoji,uid,name,active){
+ const index=reactionIndex(post,emoji,uid)
+ if((index>=0)===active)return false
+ const names=(post.reactions??={})[emoji]??=[]
+ const ids=reactionIds(post,emoji)??names.map(()=>'')
+ ;(post.reactionUids??={})[emoji]=ids
+ if(active){names.push(name);ids.push(uid)}
+ else{names.splice(index,1);ids.splice(index,1)}
+ return true
+}
 export function addComment(t,msg,author,authorUid){
  const time=new Date()
  t.comments.push({id:crypto.randomUUID(),authorUid,author,msg,date:key(time),at:time.toISOString(),reactions:{}})
