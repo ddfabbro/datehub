@@ -16,7 +16,7 @@ small group. The site itself is static, so you can host it anywhere.
 ## Features
 
 - Calendar and yearly activity graph
-- List of ideas, scheduled dates and past dates, with search and filters
+- Browse 30 dates at a time with **Show more**. Search and filters cover the whole planner.
 - Light and dark maps with wheel and pinch zoom. Zoom in for stations, landmarks, parks and places to eat.
 - An emoji of your choice for each date's map pin
 - Show all pinned dates on the map, or only the scheduled ones
