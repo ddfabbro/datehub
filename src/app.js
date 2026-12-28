@@ -6,7 +6,7 @@ import {mapStyle} from './map-style.js'
 import {version} from '../package.json'
 import { valid } from './backup.js'
 import * as cloud from './cloud.js'
-import {states,limits,pad,key,fmt as defaultDate,toDay,shiftDay,finish,duration,rangeText as defaultRange,compareDates,point,mapLink,record,recordEdit,reviseText,addComment,addDate} from './dates.js'
+import {states,limits,pad,key,fmt as defaultDate,toDay,shiftDay,finish,duration,rangeText as defaultRange,compareDates,point,mapLink,record,recordEdit,reviseText,reactionEmoji as emoji,reactionIds,reactionIndex,setReaction,addComment,addDate} from './dates.js'
 import {finishCode,readEmoji} from './emoji.js'
 // Pinch zooms the map only. Safari ignores touch-action for page zoom, so cancel it here too.
 // MapLibre still receives these events. Single-finger scrolling stays available.
@@ -355,7 +355,6 @@ function listAction(k,n){
  }
 }
 
-const emoji=['❤️','👍','😍','🎉','😂','👀','🙌','😮']
 const md=markdownit({html:false,breaks:true,linkify:true}).disable('image')
 md.validateLink=url=>/^https?:\/\//i.test(url)
 md.renderer.rules.link_open=(tokens,i,o,env,renderer)=>{
@@ -364,9 +363,13 @@ md.renderer.rules.link_open=(tokens,i,o,env,renderer)=>{
  return renderer.renderToken(tokens,i,o)
 }
 const drafts=new Map()
+// Older reactions have a display name only. Keep the app's original toggle for those.
+function legacyReaction(post,x){
+ return post.reactions?.[x]?.findIndex((name,i)=>name===me&&!reactionIds(post,x)?.[i])??-1
+}
 function reactBar(post,index){
  return `<div class="flex wrap reactions">${viewOnly?'':btn('pick:'+index,icon('smile-plus'),'','Add reaction')}${emoji.map((x,i)=>{
- const names=post.reactions?.[x]||[],mine=names.includes(me)
+ const names=post.reactions?.[x]||[],mine=reactionIndex(post,x,account.uid)>=0||legacyReaction(post,x)>=0
  return names.length?filterButton('react:'+index+':'+i,x+' '+names.length,mine,mine&&!viewOnly?'active':'',names.join(', '),viewOnly?'disabled':''):''
  }).join('')}<div class="choices" id="choices${index}"></div></div>`
 }
@@ -1038,9 +1041,13 @@ document.addEventListener('click',async e=>{
  const preview=$('[name=msg]')?.hidden
  change((d,t)=>{
  const post=n==='origin'?t:t.comments[n]
- const bucket=post.reactions??={}
- const a=bucket[emoji[r]]??=[]
- a.includes(me)?a.splice(a.indexOf(me),1):a.push(me)
+ const x=emoji[r],legacy=legacyReaction(post,x)
+ if(legacy>=0&&reactionIndex(post,x,account.uid)<0){
+  const ids=reactionIds(post,x)
+  if(!ids&&post.reactionUids)delete post.reactionUids[x]
+  ids?.splice(legacy,1)
+  post.reactions[x].splice(legacy,1)
+ }else setReaction(post,x,account.uid,me,reactionIndex(post,x,account.uid)<0)
  })
  if(preview)$('#comment [data-key=preview]').click()
  }

@@ -107,7 +107,7 @@ test('an assistant reads and changes dates with the access of its user', async (
 
   const mine = await assistant(OWNER)
   const { result } = await mine.request('tools/list')
-  assert.deepEqual(result.tools.map(t => t.name), ['list_dates', 'get_date', 'add_date', 'edit_date', 'add_comment', 'edit_comment', 'get_edit_history'])
+  assert.deepEqual(result.tools.map(t => t.name), ['list_dates', 'get_date', 'add_date', 'edit_date', 'add_comment', 'edit_comment', 'get_edit_history', 'set_reaction'])
 
   const added = await mine.call('add_date', { title: 'Picnic', date: '2030-01-09', place: 'Park' })
   assert.equal(added.status, 'scheduled')
@@ -151,7 +151,7 @@ test('an assistant reads and changes dates with the access of its user', async (
   const id = added.id, comment_id = reply.comments.at(-1).comment_id
   assert.ok(comment_id)
   assert.deepEqual(thread.at(-1), { id: comment_id, authorUid: owner.uid, author: 'test', msg: 'Bring **tea**', date, at, reactions: {} })
-  assert.deepEqual(reply.comments.at(-1), { comment_id, by: 'test', text: 'Bring **tea**', at, mine: true, edited: false })
+  assert.deepEqual(reply.comments.at(-1), { comment_id, by: 'test', text: 'Bring **tea**', at, mine: true, edited: false, reactions: [] })
   assert.equal(reply.description_edited, true)
   const changes = await mine.call('get_edit_history', { id })
   assert.deepEqual(changes.versions.map(v => v.text), ['', 'Bring cake'])
@@ -176,6 +176,17 @@ test('an assistant reads and changes dates with the access of its user', async (
   assert.deepEqual(previous.versions.map(v => [v.text, v.current]), [['Bring **tea**', false], ['Bring juice', true]])
   assert.equal(previous.versions[0].at, at)
   assert.ok(previous.versions[1].at)
+  const reaction = { id, emoji: '👍', active: true }
+  const reacted = await mine.call('set_reaction', reaction)
+  assert.deepEqual(reacted.reactions, [{ emoji: '👍', count: 1, mine: true }])
+  const beforeRetry = (await getDocFromServer(meta)).data().rev
+  await mine.call('set_reaction', reaction)
+  assert.equal((await getDocFromServer(meta)).data().rev, beforeRetry)
+  assert.ok((await mine.call('set_reaction', { ...reaction, emoji: 'x' })).error)
+  assert.ok((await mine.call('set_reaction', { ...reaction, comment_id: 'missing' })).error)
+  const liked = await mine.call('set_reaction', { ...reaction, comment_id: legacy })
+  assert.deepEqual(liked.comments[0].reactions, reacted.reactions)
+  assert.deepEqual((await mine.call('set_reaction', { ...reaction, comment_id: legacy, active: false })).comments[0].reactions, [])
 
   // The pin and location can come from a code and a link.
   const pinned = await mine.call('edit_date', {
@@ -216,7 +227,9 @@ test('an assistant reads and changes dates with the access of its user', async (
   assert.match((await theirs.call('add_comment', { id: added.id, text: 'Coffee' })).error, /Access denied/)
   const shared = await theirs.call('get_date', { id })
   assert.equal(shared.comments.at(-1).mine, false)
+  assert.equal(shared.reactions[0].mine, false)
   assert.deepEqual(await theirs.call('get_edit_history', { id, comment_id }), previous)
+  assert.match((await theirs.call('set_reaction', reaction)).error, /Access denied/)
   assert.match((await theirs.call('edit_comment', edit)).error, /own comments/)
   await updateDoc(doc(owner.root, 'members', viewer.uid), { role: 'editor' })
   const response = await theirs.call('add_comment', { id: added.id, text: 'Coffee' })
@@ -226,8 +239,12 @@ test('an assistant reads and changes dates with the access of its user', async (
   const theirId = response.comments.at(-1).comment_id
   assert.equal((await theirs.call('edit_comment', { id, comment_id: theirId, text: 'Coffee and milk' })).comments.at(-1).text, 'Coffee and milk')
   assert.match((await mine.call('edit_comment', { ...edit, comment_id: theirId })).error, /own comments/)
+  await theirs.call('set_reaction', reaction)
+  const remaining = await mine.call('set_reaction', { ...reaction, active: false })
+  assert.deepEqual(remaining.reactions, [{ emoji: '👍', count: 1, mine: false }])
   await updateDoc(doc(owner.root, 'members', viewer.uid), { role: 'viewer' })
   assert.match((await theirs.call('edit_comment', { ...edit, comment_id: theirId })).error, /Access denied/)
+  assert.match((await theirs.call('set_reaction', { ...reaction, active: false })).error, /Access denied/)
 
   // Removing someone in the app ends the access of their assistant at once.
   await deleteDoc(doc(owner.root, 'members', viewer.uid))

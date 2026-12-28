@@ -139,7 +139,15 @@ display name and the time of the edit in `versions`. The current text stays in
 including in backups. Versions count toward the date size limit and disappear
 with the date or comment.
 
-New comments have a random UUID and an `authorUid`. MCP only edits comments linked to the signed-in UID. Older comments remain readable.
+New comments have a random UUID and an `authorUid`. New reactions store
+`reactionUids` alongside the display names in each emoji's `reactions` list.
+An empty ID marks a legacy name. The app retains its display-name fallback
+for older entries. MCP only edits comments and removes reactions linked to
+the signed-in UID. For older comments, MCP derives an ID from the date ID,
+author, creation time and earliest available text. Ambiguous targets are rejected.
+Account IDs are part of the shared document and backups. MCP returns ownership
+flags instead of UIDs. Firestore permissions still apply to the entire date
+document. These checks are client behavior, not separate per-comment rules.
 
 ## Limits
 

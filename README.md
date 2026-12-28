@@ -23,7 +23,7 @@ small group. The site itself is static, so you can host it anywhere.
 - Fill in a date's location and coordinates from a full Google Maps link
 - Comments (Markdown) and emoji reactions
 - Sharing by invitation, as viewer or editor
-- Optional [MCP server](docs/MCP.md) for AI assistants to find, read, add, edit and comment on dates with your permissions
+- Optional [MCP server](docs/MCP.md) for AI assistants to search dates, edit plans, review history, comment and react with your permissions
 - Backup and restore as a JSON file
 - Apricot, Lagoon and system themes
 
