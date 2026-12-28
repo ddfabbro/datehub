@@ -29,6 +29,7 @@ export function applyChanges(date, input, today = key(new Date())) {
     coords: (input.coordinates ?? date.coords).trim(),
     desc: (input.description ?? date.desc).trim(),
     labels: date.labels,
+    emoji: date.emoji || '',
   }
   if (!next.title) throw new Error('A date needs a title.')
   if (next.coords && !point(next.coords)) throw new Error('coordinates must be "latitude, longitude", such as "35.67, 139.69".')

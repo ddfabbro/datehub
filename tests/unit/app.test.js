@@ -105,6 +105,62 @@ describe('dates and comments', () => {
     }
   })
 
+  it('saves a chosen pin emoji and shows it with a caption on the map', async () => {
+    await open([row(1, 'Picnic', '2026-01-10', { coords: '10, 20' }), row(2, 'Old idea', '', { coords: '10, 20' })])
+    click('open:1')
+    click('edit')
+    const type = text => {
+      const field = app.querySelector('#emojiCode')
+      field.value = text
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    const submit = () => app.querySelector('#editor').requestSubmit()
+    const value = () => app.querySelector('#emojiCode').value
+    type(':cherry')
+    expect(value()).toBe(':cherry')
+    submit()
+    expect(toast()).toContain('Unknown emoji code')
+    expect(save).not.toHaveBeenCalled()
+    type(':haha:')
+    expect(value()).toBe('😆')
+    type(':cherry_blossom:')
+    expect(value()).toBe('🌸')
+    submit()
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
+    const saved = save.mock.calls[0][1].items.find(t => t.id === 1)
+    expect(saved.emoji).toBe('🌸')
+    expect(saved.history.map(h => h.message)).toEqual(['changed the map pin to 🌸'])
+
+    const pins = []
+    // jsdom has no layout, so give captions a width.
+    const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(80)
+    Object.assign(maplibregl, {
+      Map: class {
+        touchZoomRotate = { disableRotation() {} }
+        addControl() {}
+        on() {}
+        jumpTo() {}
+        remove() {}
+        project() { return { x: 0, y: 0 } }
+      },
+      Marker: class {
+        constructor({ element }) { pins.push(element) }
+        setLngLat() { return this }
+        addTo() {}
+      },
+      AttributionControl: class {}, NavigationControl: class {},
+    })
+    try {
+      click('home')
+      expect(pins.map(p => p.textContent)).toEqual(['🌸Jan 10 · Picnic', '❤️Old idea'])
+      expect(pins.map(p => p.classList.contains('quiet'))).toEqual([false, true])
+    } finally {
+      delete maplibregl.Map
+      delete maplibregl.Marker
+      width.mockRestore()
+    }
+  })
+
   it('blocks page zoom while keeping scrolling and passing pinches to the map', async () => {
     await open([])
     click('home')

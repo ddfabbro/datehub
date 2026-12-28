@@ -19,8 +19,12 @@ const trip = { ...idea, id: 2, title: 'Trip', s: 1, date: '2026-07-10', end: '20
 describe('changing a date', () => {
   it('schedules an idea when it gets a date and keeps the other fields', () => {
     expect(applyChanges(idea, { date: '2026-07-01' }, TODAY)).toEqual({
-      title: 'Picnic', s: 1, date: '2026-07-01', end: '', place: 'Park', coords: '', desc: 'Bring cake', labels: 'Food',
+      title: 'Picnic', s: 1, date: '2026-07-01', end: '', place: 'Park', coords: '', desc: 'Bring cake', labels: 'Food', emoji: '',
     })
+  })
+
+  it('keeps the emoji of the map pin', () => {
+    expect(applyChanges({ ...idea, emoji: '🎡' }, { title: 'Fair' }, TODAY).emoji).toBe('🎡')
   })
 
   it('keeps the length of a trip when it moves', () => {

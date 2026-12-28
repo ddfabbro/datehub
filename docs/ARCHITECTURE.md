@@ -83,7 +83,11 @@ and `npm test` and inspect the generated inventory.
 The browser applies the MapLibre style in `src/map-style.js` to OpenFreeMap
 vector tiles. Both themes use the same source. Labels and points of interest
 depend on the zoom level and available features. Planner pins remain separate
-DOM markers above the basemap.
+DOM markers above the basemap. Each date can store its pin in the optional
+`emoji` field. The form turns codes such as `:ramen:` into emoji
+with Slack's codes from `emojibase-data`, through `src/emoji.js`. Without an emoji,
+the app picks one from the labels or uses a heart.
+Captions that would cover another pin or caption are hidden until you zoom in.
 
 ## Security rules
 

@@ -99,8 +99,13 @@ body{margin:0;background:var(--cream)}
 .datehub .center{padding:32px;text-align:center;display:grid;justify-items:center;gap:12px}
 .datehub .search{max-width:260px;margin-left:auto}
 .datehub #live button{display:block}
-.datehub .marker{background:var(--action);color:white;border-radius:50%;width:32px;height:32px;border:2px solid white;box-shadow:0 2px 5px #42232c40}
-.datehub .marker svg{vertical-align:middle}
+.datehub #live .marker{display:flex;align-items:center;justify-content:center;width:40px;height:28px;border-radius:14px;background:#fffcf8;color:var(--ink);box-shadow:0 2px 6px #42232c40}
+.datehub #live .marker:hover{box-shadow:0 0 0 4px #42232c33;z-index:3}
+.datehub #live .marker[aria-pressed=true]{z-index:4;box-shadow:0 0 0 2px var(--ink),0 2px 6px #42232c50}
+[data-theme=dark] .datehub #live .marker[aria-pressed=true]{box-shadow:0 0 0 2px var(--paper),0 0 0 4px var(--action)}
+.datehub .pinEmoji{font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;font-size:16px;line-height:1}
+.datehub .pinCaption{position:absolute;left:50%;transform:translateX(-50%);top:calc(100% + 3px);max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-inline:3px;font-size:12px;line-height:18px;font-weight:600;pointer-events:none;text-shadow:0 0 2px var(--paper),0 0 2px var(--paper),0 0 3px var(--paper),0 0 4px var(--paper)}
+.datehub .marker.quiet:not(:hover,:focus-visible) .pinCaption{visibility:hidden}
 .datehub .legend{display:flex;align-items:center;gap:6px;color:var(--sub);font-size:12px}
 .datehub .issue{text-align:left;overflow-wrap:anywhere}
 .datehub .issue h2{line-height:1.4}
@@ -129,8 +134,6 @@ dialog::backdrop{background:#42232c55}
 .datehub #live{position:relative;background:var(--wash);isolation:isolate}
 .datehub summary{cursor:pointer;font-weight:600}
 .datehub #live .maplibregl-ctrl button{min-height:0}
-.datehub #live .marker{box-shadow:0 2px 6px #42232c40;border:2.5px solid white;color:white}
-.datehub #live .marker:hover{box-shadow:0 0 0 5px #42232c33;z-index:3}
 .datehub #live .maplibregl-ctrl-attrib-button{background-color:white;background-position:center;background-repeat:no-repeat;background-size:24px 24px;min-height:0}
 .datehub #live .maplibregl-ctrl-group button{background-color:var(--paper)}
 .datehub #live .maplibregl-ctrl-attrib{max-width:calc(100% - 20px);font-size:11px}
@@ -140,6 +143,8 @@ dialog::backdrop{background:#42232c55}
 .datehub #editor [hidden]{display:none}
 .datehub #editor :is(label,.statusGroup){display:grid;gap:7px;font-size:13px;font-weight:600;min-width:0}
 .datehub #editor :is(input:not([type=checkbox]),.decor,.segments button){height:44px;font-weight:400;min-width:0}
+.datehub .nameRow{display:grid;grid-template-columns:minmax(0,1fr) 130px;gap:14px}
+@container(max-width:510px){.datehub .nameRow{grid-template-columns:minmax(0,1fr) 96px;gap:10px}}
 .datehub .segments{display:flex}
 .datehub #editor .segments button{flex:1;justify-content:center;gap:6px;border:1px solid var(--line);font-weight:600;font-size:13px;background:var(--paper)}
 .datehub .segments button+button{margin-left:-1px}
@@ -265,7 +270,6 @@ dialog::backdrop{background:#42232c55}
 .datehub .statusBar .count{margin-left:auto}
 .datehub .statusBar button{min-height:38px}
 }
-.datehub #live .marker:not(.tone0){color:var(--ink)}
 .datehub .tone0{--stampFill:var(--wash)}
 .datehub .tone0{--tone:var(--neutral)}
 .datehub :is(.tone1,.planned,.b1){--tone:var(--scheduled)}
@@ -304,9 +308,6 @@ dialog::backdrop{background:#42232c55}
 .datehub .heatFoot .dot{margin-left:6px}
 .datehub .activity .heat :is(i,button),.datehub .activity .dot{border-radius:2px;background:var(--tone,var(--empty));aspect-ratio:1}
 .datehub .activity .heat .picked{outline:2px solid var(--ink);outline-offset:0}
-.datehub #live .marker[aria-pressed=true]{z-index:3;box-shadow:0 0 0 5px #42232c28,0 2px 6px #42232c50;width:36px;height:36px}
-.datehub .marker span{display:none}
-.datehub .marker[aria-pressed=true] span{display:block;position:absolute;left:50%;transform:translateX(-50%);top:calc(100% + 5px);padding:4px 8px;border-radius:6px;background:var(--paper);color:var(--ink);font-size:12px;font-weight:600;white-space:nowrap;box-shadow:0 2px 6px #42232c30;max-width:160px;overflow:hidden;text-overflow:ellipsis}
 @container(max-width:675px){
 .datehub .linkedGrid .line,.datehub .activity .line{padding:9px 10px;gap:5px}
 .datehub .heatFoot{padding:10px 11px 13px}
@@ -324,7 +325,6 @@ dialog::backdrop{background:#42232c55}
 @container(max-width:370px){
 .datehub .focusLink>svg{display:none}
 }
-.datehub #live button.marker{display:flex;align-items:center;justify-content:center}
 
 .datehub .activity .heat button:hover{outline:2px solid var(--ink)}
 .datehub .activity .heat .done,.datehub .activity .heat .planned,.datehub .activity .heat i,.datehub .activity .dot{border-radius:1px}
@@ -404,7 +404,6 @@ dialog.datehub{overflow-y:auto;max-height:90dvh}
 [data-theme=dark] .datehub .reactions button.active,[data-theme=dark] .datehub #editor .segments button[aria-pressed=true]{background:var(--selection);color:var(--link);border-color:var(--accent)}
 [data-theme=dark] .datehub :is(.origin .posthead,.avatar.other){background:var(--selection);color:var(--link)}
 [data-theme=dark] .datehub .listItem .avatar{color:var(--ink)}
-[data-theme=dark] .datehub .marker:not(.tone0){color:var(--ink)}
 [data-theme=dark] .datehub #live .maplibregl-ctrl-group button{background:var(--wash)}
 [data-theme=dark] .maplibregl-ctrl-icon{filter:invert(1)}
 [data-theme=dark] dialog::backdrop{background:#00191f99}
