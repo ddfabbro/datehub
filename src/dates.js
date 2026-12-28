@@ -54,9 +54,9 @@ export function mapLink(s){
 const pictograph='\\p{Extended_Pictographic}(?:\\uFE0F|\\p{Emoji_Modifier})?[\\u{E0020}-\\u{E007F}]*'
 const oneEmoji=new RegExp('^(?:\\p{Regional_Indicator}{2}|[0-9#*]\\uFE0F?\\u20E3|'+pictograph+'(?:\\u200D'+pictograph+')*)$','u')
 export const isEmoji=s=>s.length<=limits.emoji&&oneEmoji.test(s)
-export function addComment(t,msg,author){
+export function addComment(t,msg,author,authorUid){
  const time=new Date()
- t.comments.push({author,msg,date:key(time),at:time.toISOString(),reactions:{}})
+ t.comments.push({id:crypto.randomUUID(),authorUid,author,msg,date:key(time),at:time.toISOString(),reactions:{}})
 }
 export function record(t,message,by){
  const time=new Date()

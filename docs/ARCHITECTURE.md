@@ -139,6 +139,8 @@ display name and the time of the edit in `versions`. The current text stays in
 including in backups. Versions count toward the date size limit and disappear
 with the date or comment.
 
+New comments have a random UUID and an `authorUid`. MCP only edits comments linked to the signed-in UID. Older comments remain readable.
+
 ## Limits
 
 - Each date must stay under 900,000 JSON bytes (Firestore's document limit is 1 MiB).

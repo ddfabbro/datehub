@@ -107,7 +107,7 @@ test('an assistant reads and changes dates with the access of its user', async (
 
   const mine = await assistant(OWNER)
   const { result } = await mine.request('tools/list')
-  assert.deepEqual(result.tools.map(t => t.name), ['list_dates', 'get_date', 'add_date', 'edit_date', 'add_comment'])
+  assert.deepEqual(result.tools.map(t => t.name), ['list_dates', 'get_date', 'add_date', 'edit_date', 'add_comment', 'edit_comment', 'get_edit_history'])
 
   const added = await mine.call('add_date', { title: 'Picnic', date: '2030-01-09', place: 'Park' })
   assert.equal(added.status, 'scheduled')
@@ -127,6 +127,7 @@ test('an assistant reads and changes dates with the access of its user', async (
   assert.deepEqual([...first.dates, ...last.dates], all.dates.filter(t => t.status === 'backlog'))
   assert.ok((await mine.call('list_dates', { page: 0 })).error)
   assert.equal(added.url, 'http://127.0.0.1:5000/#/dates/' + added.id)
+  assert.equal(added.description_edited, false)
 
   // A comment written by someone else in the meantime stays.
   const stored = doc(owner.root, 'content', String(added.id))
@@ -147,13 +148,34 @@ test('an assistant reads and changes dates with the access of its user', async (
   const { at, date } = thread.at(-1)
   assert.equal(new Date(at).toISOString(), at)
   assert.match(date, /^\d{4}-\d\d-\d\d$/)
-  assert.deepEqual(thread.at(-1), { author: 'test', msg: 'Bring **tea**', date, at, reactions: {} })
-  assert.deepEqual(reply.comments.at(-1), { by: 'test', text: 'Bring **tea**', at })
+  const id = added.id, comment_id = reply.comments.at(-1).comment_id
+  assert.ok(comment_id)
+  assert.deepEqual(thread.at(-1), { id: comment_id, authorUid: owner.uid, author: 'test', msg: 'Bring **tea**', date, at, reactions: {} })
+  assert.deepEqual(reply.comments.at(-1), { comment_id, by: 'test', text: 'Bring **tea**', at, mine: true, edited: false })
+  assert.equal(reply.description_edited, true)
+  const changes = await mine.call('get_edit_history', { id })
+  assert.deepEqual(changes.versions.map(v => v.text), ['', 'Bring cake'])
+  assert.ok(changes.history[1].at)
   assert.deepEqual(reply.history, edited.history)
   for (const text of ['   ', 'x'.repeat(4001)]) {
     assert.ok((await mine.call('add_comment', { id: added.id, text })).error)
   }
   assert.match((await mine.call('add_comment', { id: 99, text: 'Hello' })).error, /no date with id 99/)
+
+  const legacy = reply.comments[0].comment_id
+  assert.match((await mine.call('edit_comment', { id, comment_id: legacy, text: 'No' })).error, /own comments/)
+  assert.ok((await mine.call('edit_comment', { id, comment_id, text: '  ' })).error)
+  assert.ok((await mine.call('edit_comment', { id, comment_id, text: 'x'.repeat(4001) })).error)
+  const edit = { id, comment_id, text: 'Bring juice' }
+  const revised = await mine.call('edit_comment', edit)
+  assert.equal(revised.comments.at(-1).edited, true)
+  assert.equal(revised.comments.at(-1).comment_id, comment_id)
+  assert.deepEqual(revised.history, reply.history)
+  await mine.call('edit_comment', edit)
+  const previous = await mine.call('get_edit_history', { id, comment_id })
+  assert.deepEqual(previous.versions.map(v => [v.text, v.current]), [['Bring **tea**', false], ['Bring juice', true]])
+  assert.equal(previous.versions[0].at, at)
+  assert.ok(previous.versions[1].at)
 
   // The pin and location can come from a code and a link.
   const pinned = await mine.call('edit_date', {
@@ -192,10 +214,20 @@ test('an assistant reads and changes dates with the access of its user', async (
   assert.equal((await mine.call('list_dates')).total, 4)
 
   assert.match((await theirs.call('add_comment', { id: added.id, text: 'Coffee' })).error, /Access denied/)
-  assert.deepEqual((await theirs.call('get_date', { id: added.id })).comments, reply.comments)
+  const shared = await theirs.call('get_date', { id })
+  assert.equal(shared.comments.at(-1).mine, false)
+  assert.deepEqual(await theirs.call('get_edit_history', { id, comment_id }), previous)
+  assert.match((await theirs.call('edit_comment', edit)).error, /own comments/)
   await updateDoc(doc(owner.root, 'members', viewer.uid), { role: 'editor' })
   const response = await theirs.call('add_comment', { id: added.id, text: 'Coffee' })
   assert.equal(response.comments.at(-1).by, 'viewer')
+
+  assert.match((await theirs.call('edit_comment', { ...edit, text: 'Changed' })).error, /own comments/)
+  const theirId = response.comments.at(-1).comment_id
+  assert.equal((await theirs.call('edit_comment', { id, comment_id: theirId, text: 'Coffee and milk' })).comments.at(-1).text, 'Coffee and milk')
+  assert.match((await mine.call('edit_comment', { ...edit, comment_id: theirId })).error, /own comments/)
+  await updateDoc(doc(owner.root, 'members', viewer.uid), { role: 'viewer' })
+  assert.match((await theirs.call('edit_comment', { ...edit, comment_id: theirId })).error, /Access denied/)
 
   // Removing someone in the app ends the access of their assistant at once.
   await deleteDoc(doc(owner.root, 'members', viewer.uid))
