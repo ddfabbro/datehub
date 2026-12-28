@@ -7,6 +7,7 @@ import {version} from '../package.json'
 import { valid } from './backup.js'
 import * as cloud from './cloud.js'
 import {states,limits,pad,key,fmt as defaultDate,toDay,shiftDay,finish,duration,rangeText as defaultRange,compareDates,point,record,recordEdit,addDate} from './dates.js'
+import {finishCode,readEmoji} from './emoji.js'
 // Pinch zooms the map only. Safari ignores touch-action for page zoom, so cancel it here too.
 // MapLibre still receives these events. Single-finger scrolling stays available.
 document.addEventListener('gesturestart',event=>event.preventDefault(),{passive:false})
@@ -214,20 +215,37 @@ function chooseDay(k){
  popup(fmt(k),'<div class="box">'+dates.map(row).join('')+'</div>'+(viewOnly?'':'<div class="form">'+btn('new:'+k,icon('plus')+'Plan a date','primary')+'</div>'))
  }
 }
-function markerIcon(t){
- const names=norm(t.labels)
- return /food|dinner|lunch/.test(names)?'utensils':/coffee|café/.test(names)?'coffee':/outdoor|hike/.test(names)?'trees':/trip/.test(names)?'car':/art/.test(names)?'palette':'heart'
+// Dates without a chosen emoji get one from their labels.
+function pinEmoji(t){
+ const names=norm(t.labels||'')
+ return t.emoji||(/food|dinner|lunch/.test(names)?'🍽️':/coffee|café/.test(names)?'☕':/outdoor|hike/.test(names)?'🌳':/trip/.test(names)?'🚗':/art/.test(names)?'🎨':'❤️')
+}
+const overlap=(a,b)=>a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom
+// Hides captions that would cover another pin or caption. The selected date comes first, then the latest.
+function placeCaptions(m,markers){
+ const focus=focused(),taken=[]
+ const spots=markers.map(({t,b,caption})=>{
+  const {x,y}=m.project(locationOf(t)),half=caption.offsetWidth/2
+  return {t,b,pin:{left:x-21,right:x+21,top:y-15,bottom:y+15},text:{left:x-half,right:x+half,top:y+17,bottom:y+35}}
+ }).sort((a,b)=>Number(b.t===focus)-Number(a.t===focus)||compareDates(a.t,b.t))
+ for(const spot of spots){
+  const hide=spot.t!==focus&&(taken.some(x=>overlap(x,spot.text))||spots.some(x=>x!==spot&&overlap(x.pin,spot.text)))
+  spot.b.classList.toggle('quiet',hide)
+  if(!hide)taken.push(spot.text)
+ }
 }
 function drawPins(m,pins){
  const markers=[]
  for(const t of pins){
  const b=document.createElement('button')
- b.type='button';b.className='marker tone'+t.s;b.dataset.key='pin:'+t.id;b.title=t.title;b.setAttribute('aria-label',t.title)
- const caption=document.createElement('span');caption.textContent=t.title
- b.innerHTML=icon(markerIcon(t));b.append(caption);b.style.background='var(--tone)'
+ b.type='button';b.className='marker';b.dataset.key='pin:'+t.id;b.title=t.title;b.setAttribute('aria-label',t.title)
+ const symbol=document.createElement('span');symbol.className='pinEmoji';symbol.textContent=pinEmoji(t)
+ const caption=document.createElement('span');caption.className='pinCaption';caption.textContent=(t.date?fmt(t.date,{month:'short',day:'numeric'})+' · ':'')+t.title
+ b.append(symbol,caption)
  new maplibregl.Marker({element:b}).setLngLat(locationOf(t)).addTo(m)
- markers.push({t,b})
+ markers.push({t,b,caption})
  }
+ m.on('zoom',()=>placeCaptions(m,markers))
  m.highlight=pan=>{
  const focus=focused()
  for(const {t,b} of markers){
@@ -238,6 +256,7 @@ function drawPins(m,pins){
  if(p.x<95||p.x>el.clientWidth-95||p.y<60||p.y>el.clientHeight-62)m.easeTo({center:pos,duration:250})
  }
  }
+ placeCaptions(m,markers)
  }
  m.highlight(false)
 }
@@ -368,7 +387,8 @@ const canDelete=c=>!viewOnly&&(role==='owner'||c.author===me)
 const onDay=k=>board.items.filter(t=>t.s&&t.date<=k&&finish(t)>=k).sort(compareDates)
 function editor(t){
  return `<div class="sheet"><h2>${t.id?'Edit date':'New date'}</h2><form class="box form" id="editor">
- <label>Name<input required maxlength="${limits.title}" name="title" value="${esc(t.title)}" placeholder="What should we do?"></label>
+ <div class="nameRow"><label>Name<input required maxlength="${limits.title}" name="title" value="${esc(t.title)}" placeholder="What should we do?"></label>
+ <label>Emoji<input id="emojiCode" name="emoji" maxlength="80" value="${esc(t.emoji)}" placeholder=":ramen:" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" title="Shown as the map pin. Type a code such as :ramen: or an emoji."></label></div>
  <div class="statusGroup"><span id="statusLabel">Status</span><div role="group" aria-labelledby="statusLabel" class="segments">${states.map((s,i)=>`<button type="button" data-key="status:${i}" aria-pressed="${i===t.s}">${icon(icons[i])}${s}</button>`).join('')}</div></div>
  <input type="hidden" name="s" value="${t.s}">
  <div class="timing"><div class="flex"><label class="multi"><input id="multi" type="checkbox" ${(t.multi??t.end)?'checked':''}>Multi-day</label><span class="push" id="duration" aria-live="polite"></span></div>
@@ -397,6 +417,7 @@ function scheduleFields(){
 }
 function setupEditor(){
  scheduleFields()
+ $('#emojiCode').onfocus=e=>e.target.select()
  $('#dateButton').onclick=()=>chooseDate('date')
  $('#endButton').onclick=()=>chooseDate('end')
 }
@@ -922,6 +943,10 @@ document.addEventListener('input',e=>{
  if(e.target.name==='msg'){drafts.set(selected,e.target.value);$('#comment .primary').disabled=!e.target.value.trim()}
  if(e.target.matches('.search')){query=e.target.value;refreshList()}
  if(e.target.matches('#multi'))scheduleFields()
+ if(e.target.matches('#emojiCode')){
+  const char=finishCode(e.target.value)
+  if(char)e.target.value=char
+ }
 })
 document.addEventListener('submit',async e=>{
  e.preventDefault()
@@ -981,6 +1006,11 @@ document.addEventListener('submit',async e=>{
  case 'editor':
  if(!a.title)return say('Enter a name.')
  if(a.coords&&!point(a.coords))return say('Use latitude, longitude. Example −33.87, 151.21')
+ if(a.emoji){
+  const char=readEmoji(a.emoji)
+  if(!char){$('#emojiCode').focus();return say('Unknown emoji code. Try another one or paste an emoji.')}
+  a.emoji=char
+ }
  a.s=+a.s;a.labels=draft.labels||''
  a.date||='';a.end||=''
  if(a.s&&(!a.date||(a.s===2&&a.date>today)))return chooseDate('date')

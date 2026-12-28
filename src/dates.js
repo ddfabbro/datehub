@@ -1,7 +1,7 @@
 // Date logic shared by the app and the MCP server. No browser or Firebase code.
 export const states=['Backlog','Scheduled','Completed']
 // Longest text of each field.
-export const limits={title:120,place:160,coords:60,desc:8000}
+export const limits={title:120,place:160,coords:60,desc:8000,emoji:40}
 export const pad=n=>String(n).padStart(2,'0'),key=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())
 export const fmt=(d,options={month:'short',day:'numeric',year:'numeric'})=>d?new Date(d+'T12:00').toLocaleDateString('en-US',options):'No date yet'
 export const toDay=k=>new Date(k+'T12:00')
@@ -27,6 +27,10 @@ export function point(s){
  const [lat,lng]=parts.map(Number)
  if(Math.abs(lat)<=90&&Math.abs(lng)<=180)return [lng,lat]
 }
+// One emoji, including flags, keycaps, skin tones and joined emoji such as families.
+const pictograph='\\p{Extended_Pictographic}(?:\\uFE0F|\\p{Emoji_Modifier})?[\\u{E0020}-\\u{E007F}]*'
+const oneEmoji=new RegExp('^(?:\\p{Regional_Indicator}{2}|[0-9#*]\\uFE0F?\\u20E3|'+pictograph+'(?:\\u200D'+pictograph+')*)$','u')
+export const isEmoji=s=>s.length<=limits.emoji&&oneEmoji.test(s)
 export function record(t,message,by){
  ;(t.history??=[]).push({by,day:key(new Date()),message,after:t.comments.length})
 }
@@ -38,6 +42,7 @@ export function recordEdit(t,a,by){
  if(a.desc!==t.desc)record(t,'edited the description',by)
  if(a.title!==t.title)record(t,'renamed this from “'+t.title+'”',by)
  if(a.place!==t.place||a.coords!==t.coords)record(t,'updated the location',by)
+ if(a.emoji!==(t.emoji||''))record(t,a.emoji?'changed the map pin to '+a.emoji:'reset the map pin',by)
 }
 // Adds a date to a board and returns its ID.
 export function addDate(board,fields,by){
