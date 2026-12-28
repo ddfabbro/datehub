@@ -180,15 +180,14 @@ dialog::backdrop{background:#42232c55}
 }
 .datehub #editor [hidden]{display:none!important}
 .datehub .issue{max-width:978px;width:100%;margin:auto}
-.datehub .issueTitle{margin:0 0 9px;gap:8px}
+.datehub .issueTitle{margin:0 0 19px;padding-bottom:17px;border-bottom:1px solid var(--line);gap:8px}
 .datehub .threadActions button{white-space:nowrap;min-height:34px}
-.datehub .issue .summary{padding-bottom:17px;border-bottom:1px solid var(--line);margin-bottom:19px;gap:12px}
 .datehub .discussion{display:grid;grid-template-columns:minmax(0,1fr) 25%;gap:26px;align-items:start}
 .datehub .fact{display:grid;grid-template-columns:18px minmax(0,1fr);gap:10px;font-size:13px;line-height:1.6}
 .datehub .fact>svg{margin-top:2px;color:var(--sub)}
 .datehub .fact b{display:block;margin-bottom:4px}
 .datehub .fact+.fact{border-top:1px solid var(--line);margin-top:16px;padding-top:16px}
-.datehub .summary .badge{padding:4px 11px;font-size:13px}
+.datehub .fact .badge{padding:4px 11px;font-size:13px}
 .datehub .thread{position:relative;display:grid;gap:18px;min-width:0}
 .datehub .thread:before{content:"";position:absolute;top:12px;bottom:176px;left:16px;width:2px;background:var(--line)}
 .datehub .entry,.datehub .event{display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;position:relative;align-items:start}
@@ -223,6 +222,11 @@ dialog::backdrop{background:#42232c55}
 .datehub .writeTabs button.chosen{border-color:var(--accent);font-weight:650}
 .datehub #preview{min-height:86px;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--paper)}
 .datehub .bottom{margin-top:10px}
+.datehub .commentActions{flex-wrap:wrap;justify-content:flex-end}
+@container(max-width:375px){
+.datehub .commentActions button{padding:8px;font-size:12px}
+.datehub .commentActions svg{display:none}
+}
 .datehub .bottom button:disabled{opacity:.56;cursor:default}
 @container(max-width:700px){
 .datehub .threadActions button{min-height:40px}
@@ -240,7 +244,6 @@ dialog::backdrop{background:#42232c55}
 .datehub .posthead{padding:9px 10px;gap:5px}
 .datehub .reactions{padding:6px 9px 10px}
 .datehub .reactions button{min-height:34px}
-.datehub .issue .summary{gap:8px}
 }
 .datehub .listTools,.datehub .statusBar,.datehub .listItem{display:flex;align-items:center;gap:9px}
 .datehub .listTools label.searchBox{display:flex;flex:1;align-items:center;gap:8px;min-width:0;padding:0 12px;background:var(--paper);border:1px solid var(--line);border-radius:7px;color:var(--sub)}
@@ -391,7 +394,6 @@ dialog::backdrop{background:#42232c55}
 .datehub .years button{padding:7px;width:100%;border-radius:6px;margin-bottom:3px;font-size:13px;font-weight:550}
 .datehub .years button[aria-pressed=true]{background:var(--selection);color:var(--statusInk);font-weight:700}
 .datehub .listTools label.searchBox{flex:1 1 0}
-.datehub .complete{margin:18px 0 0 46px;padding:14px;border:1px solid var(--completed);border-radius:9px;background:var(--paper);color:var(--statusInk)}
 .datehub .badge.b3{background:var(--selection);color:var(--statusInk)}
 dialog.datehub{overflow-y:auto;max-height:90dvh}
 @container(max-width:675px){
@@ -401,7 +403,6 @@ dialog.datehub{overflow-y:auto;max-height:90dvh}
 .datehub nav button{padding-inline:6px}
 .datehub .activityBody{grid-template-columns:minmax(0,1fr) 55px;gap:7px;padding:0 9px}
 .datehub .years button{padding:8px 4px}
-.datehub .complete{margin-left:0;padding:10px}
 .datehub .listTools .searchBox input{font-size:16px}
 .datehub .heatFoot .legend{display:flex;align-items:center;flex-wrap:wrap}
 }

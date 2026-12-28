@@ -328,12 +328,15 @@ describe('dates and comments', () => {
   it('puts Copy link beside Edit in the title and keeps date details in the sidebar', async () => {
     await open([row(3, 'Dinner', '2027-05-14', { end: '2027-05-16', author: 'Alex', opened: '2027-05-01', place: 'Lake <Como>' })])
     click('open:3')
-    expect(app.querySelector('.summary').textContent).toContain('Alex opened on')
-    expect(app.querySelector('.summary').textContent).toContain('0 comments')
+    expect(app.querySelector('.summary')).toBeNull()
     const facts = app.querySelectorAll('.discussion aside .fact')
-    expect(facts[0].textContent).toContain('When')
-    expect(facts[0].textContent).toContain('3 days · 2 nights')
-    expect(facts[1].textContent).toBe('LocationLake <Como>')
+    expect(facts[3].textContent).toContain('Opened byAlex')
+    expect(facts[3].querySelector('small').textContent).toBe('May 1, 2027')
+    expect(app.querySelector('#comment [data-key=done]').nextElementSibling.textContent).toBe('Comment')
+    expect(facts[0].querySelector('.badge').textContent).toBe('Scheduled')
+    expect(facts[1].textContent).toContain('When')
+    expect(facts[1].textContent).toContain('3 days · 2 nights')
+    expect(facts[2].textContent).toBe('LocationLake <Como>')
     const actions = app.querySelector('.issueTitle .threadActions')
     expect(actions.previousElementSibling.textContent).toBe('Dinner')
     expect(Array.from(actions.children, b => [b.dataset.key, b.textContent])).toEqual([
@@ -485,6 +488,23 @@ describe('dates and comments', () => {
     expect(app.querySelector('h2').textContent).toBe('Later')
   })
 
+  it('only offers completion for scheduled dates and keeps unsent comment text', async () => {
+    await open([row(1, 'Idea', ''), row(2, 'Dinner', '2025-01-01')])
+    click('open:1')
+    expect(app.querySelector('[data-key=done]')).toBeNull()
+    click('dates')
+    click('open:2')
+    const field = app.querySelector('#comment textarea')
+    field.value = 'Save this for later'
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    click('done')
+    expect(app.querySelector('aside .badge').textContent).toBe('Completed')
+    expect(app.querySelector('[data-key=done]')).toBeNull()
+    expect(app.querySelector('#comment textarea').value).toBe('Save this for later')
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
+    expect(save.mock.calls[0][1].items[1].comments).toEqual([])
+  })
+
   it('pages sorted results, remembers the page and restarts for a search or filter', async () => {
     const items = Array.from({ length: 23 }, (_, i) => row(i + 1, 'Idea ' + (i + 1), ''))
     await open(items)
@@ -495,6 +515,7 @@ describe('dates and comments', () => {
     step('Next').click()
     expect(titles()[0]).toBe('Idea 13')
     click('open:13')
+    expect(app.querySelector('aside .badge').textContent).toBe('Backlog')
     click('dates')
     expect(titles()[0]).toBe('Idea 13')
     click('listPage:3')
