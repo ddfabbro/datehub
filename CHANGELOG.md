@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0
+
+- Edit descriptions and your own comments in place with Markdown preview. Select **Edited** to see previous versions. Everyone with access to the date can read versions saved from now on.
+- Switch between **Comments** and **Edit history**. The history shows date changes in chronological order. Comment revisions stay with each comment.
+- Find the status, date, location and who opened the date in the sidebar. For scheduled dates, **Mark as completed** sits beside **Comment**.
+- Browse ten dates per page. Search and filters cover the whole planner, and returning from a date keeps your place.
+- Use the MCP server to post and edit your own comments, review earlier versions, react to descriptions and comments, page through results and get direct date links. Use the web app to edit older comments or remove older reactions saved without an account ID.
+- If you host the MCP server, set `DATEHUB_SITE_URL` to your site's HTTPS address for custom domains or folders. Links default to the project's Firebase Hosting address.
+
 ## 0.4.0
 
 - Give each date its own emoji on the map. Type a code such as `:ramen:` next to the name, or paste an emoji. Dates without one get an emoji from their labels, or a heart.
