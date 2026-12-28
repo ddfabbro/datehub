@@ -235,17 +235,20 @@ function placeCaptions(m,markers){
  }
 }
 function drawPins(m,pins){
- const markers=[]
+ const markers=[],drawn=[]
  for(const t of pins){
  const b=document.createElement('button')
  b.type='button';b.className='marker';b.dataset.key='pin:'+t.id;b.title=t.title;b.setAttribute('aria-label',t.title)
  const symbol=document.createElement('span');symbol.className='pinEmoji';symbol.textContent=pinEmoji(t)
  const caption=document.createElement('span');caption.className='pinCaption';caption.textContent=(t.date?fmt(t.date,{month:'short',day:'numeric'})+' · ':'')+t.title
  b.append(symbol,caption)
- new maplibregl.Marker({element:b}).setLngLat(locationOf(t)).addTo(m)
+ const marker=new maplibregl.Marker({element:b})
+ marker.setLngLat(locationOf(t)).addTo(m);drawn.push(marker)
  markers.push({t,b,caption})
  }
- m.on('zoom',()=>placeCaptions(m,markers))
+ const arrange=()=>placeCaptions(m,markers)
+ m.on('zoom',arrange)
+ m.clearPins=()=>{m.off('zoom',arrange);for(const marker of drawn)marker.remove()}
  m.highlight=pan=>{
  const focus=focused()
  for(const {t,b} of markers){
@@ -253,7 +256,7 @@ function drawPins(m,pins){
  b.setAttribute('aria-pressed',String(active))
  if(active&&pan){
  const pos=locationOf(t),p=m.project(pos),el=m.getContainer()
- if(p.x<95||p.x>el.clientWidth-95||p.y<60||p.y>el.clientHeight-62)m.easeTo({center:pos,duration:250})
+ if(p.x<95||p.x>el.clientWidth-95||p.y<72||p.y>el.clientHeight-62)m.easeTo({center:pos,duration:250})
  }
  }
  placeCaptions(m,markers)
@@ -589,14 +592,16 @@ function render(push=false){
  if(page==='editor')setupEditor();else queueMicrotask(flush)
 }
 const locationOf=t=>point(t.coords)
-const pinsForDisplay=()=>board.items.filter(locationOf)
+let onlyScheduled=false
+const pinsForDisplay=()=>board.items.filter(t=>locationOf(t)&&(!onlyScheduled||t.s===1))
 function places(){
  const pins=pinsForDisplay()
- return `<div class="box map"><div class="line">${icon('map')}<h3>Our places</h3><small class="push">${pins.length} pinned</small>${btn('fit',icon('locate-fixed'),'','Recenter map')}${btn('expand',icon(linked.expanded?'minimize-2':'maximize-2'),'',linked.expanded?'Collapse map':'Expand map')}</div><div id="live"></div></div>`
+ return `<div class="box map"><div class="line">${icon('map')}<h3>Our places</h3><small class="push" id="pinCount" aria-live="polite">${pins.length} pinned</small>${btn('fit',icon('locate-fixed'),'','Recenter map')}${btn('expand',icon(linked.expanded?'minimize-2':'maximize-2'),'',linked.expanded?'Collapse map':'Expand map')}</div><div class="mapArea"><div class="mapFilter" role="group" aria-label="Dates on the map">${filterButton('pins:all','All',!onlyScheduled)}${filterButton('pins:scheduled','Scheduled',onlyScheduled)}</div><div id="live"></div></div></div>`
 }
 function loadMap(el){
- const pins=pinsForDisplay()
- const center=pins.length?locationOf(pins[0]):[-73.974,40.773]
+ let pins=pinsForDisplay()
+ const first=pins[0]||board.items.find(locationOf)
+ const center=first?locationOf(first):[-73.974,40.773]
  function fallback(){
  if(!el.isConnected)return
  map?.remove();map=null
@@ -611,13 +616,16 @@ function loadMap(el){
  m.on('sourcedata',e=>{if(e.sourceDataType==='content'&&e.tile)shown=true})
  m.on('error',e=>{console.warn(e.error);if(!shown&&e.sourceId==='planet')setTimeout(()=>{if(!shown&&map===m)fallback()},4000)})
  const fit=()=>{
- if(pins.length<2||pins.every(t=>String(locationOf(t))===String(center)))m.jumpTo({center,zoom:13})
+ if(!pins.length)return
+ const start=locationOf(pins[0])
+ if(pins.every(t=>String(locationOf(t))===String(start)))m.jumpTo({center:start,zoom:13})
  else{
  const bounds=new maplibregl.LngLatBounds()
  pins.forEach(t=>bounds.extend(locationOf(t)))
- m.fitBounds(bounds,{padding:{top:43,left:65,right:72,bottom:86},maxZoom:15,duration:0})
+ m.fitBounds(bounds,{padding:{top:72,left:65,right:72,bottom:86},maxZoom:15,duration:0})
  }}
  m.recenter=fit
+ m.updatePins=()=>{m.clearPins();pins=pinsForDisplay();drawPins(m,pins);fit()}
  drawPins(m,pins)
  paint();fit()
  const observe=new ResizeObserver(()=>{
@@ -876,6 +884,12 @@ document.addEventListener('click',async e=>{
  if(k==='status'){$('#editor').elements.s.value=n;scheduleFields()}
 
  if(k==='fit')map?.recenter()
+ if(k==='pins'){
+  onlyScheduled=n==='scheduled'
+  for(const button of document.querySelectorAll('.mapFilter button'))button.setAttribute('aria-pressed',String(button===b))
+  $('#pinCount').textContent=pinsForDisplay().length+' pinned'
+  map?.updatePins()
+ }
  if(k==='retry'){const el=$('#live');el.innerHTML='';loadMap(el)}
  if(k==='open'){modal.close();if(page!=='editor')back=page;selected=+n;navigate('detail')}
  if(k==='prev'||k==='next'){month.setMonth(month.getMonth()+(k==='prev'?-1:1));$('#calSlot').innerHTML=calendar();paint()}
@@ -1049,7 +1063,7 @@ function reset(){
  stopSharing();cloud.stop()
  pending=null;board=null;rev=0;session++;role='';viewOnly=true
  page=back='home';selected=draft=undefined;drafts.clear();clearList()
- linked.day='';linked.id=null;linked.expanded=false
+ linked.day='';linked.id=null;linked.expanded=false;onlyScheduled=false
  toast.textContent=''
 }
 function failed(err){

@@ -103,6 +103,11 @@ body{margin:0;background:var(--cream)}
 .datehub #live .marker:hover{box-shadow:0 0 0 4px #42232c33;z-index:3}
 .datehub #live .marker[aria-pressed=true]{z-index:4;box-shadow:0 0 0 2px var(--ink),0 2px 6px #42232c50}
 [data-theme=dark] .datehub #live .marker[aria-pressed=true]{box-shadow:0 0 0 2px var(--paper),0 0 0 4px var(--action)}
+.datehub .mapArea{position:relative;display:flex;flex-direction:column;flex:1;min-width:0}
+.datehub .mapFilter{position:absolute;z-index:2;top:10px;left:10px;display:flex;padding:2px;border-radius:9px;background:var(--paper);box-shadow:0 1px 5px #42232c40}
+.datehub .mapFilter button{min-height:28px;padding:3px 10px;border-radius:7px;font-size:12px;font-weight:600;color:var(--sub)}
+.datehub .mapFilter button[aria-pressed=true]{background:var(--selection);color:var(--link)}
+@container(max-width:675px){.datehub .mapFilter button{min-height:36px;min-width:44px;padding-inline:13px}}
 .datehub .pinEmoji{font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;font-size:16px;line-height:1}
 .datehub .pinCaption{position:absolute;left:50%;transform:translateX(-50%);top:calc(100% + 3px);max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-inline:3px;font-size:12px;line-height:18px;font-weight:600;pointer-events:none;text-shadow:0 0 2px var(--paper),0 0 2px var(--paper),0 0 3px var(--paper),0 0 4px var(--paper)}
 .datehub .marker.quiet:not(:hover,:focus-visible) .pinCaption{visibility:hidden}
