@@ -1,7 +1,7 @@
 // Date logic shared by the app and the MCP server. No browser or Firebase code.
 export const states=['Backlog','Scheduled','Completed']
 // Longest text of each field.
-export const limits={title:120,place:160,coords:60,desc:8000,emoji:40}
+export const limits={title:120,place:160,coords:60,desc:8000,comment:4000,emoji:40}
 export const pad=n=>String(n).padStart(2,'0'),key=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())
 export const fmt=(d,options={month:'short',day:'numeric',year:'numeric'})=>d?new Date(d+'T12:00').toLocaleDateString('en-US',options):'No date yet'
 export const toDay=k=>new Date(k+'T12:00')
@@ -54,6 +54,10 @@ export function mapLink(s){
 const pictograph='\\p{Extended_Pictographic}(?:\\uFE0F|\\p{Emoji_Modifier})?[\\u{E0020}-\\u{E007F}]*'
 const oneEmoji=new RegExp('^(?:\\p{Regional_Indicator}{2}|[0-9#*]\\uFE0F?\\u20E3|'+pictograph+'(?:\\u200D'+pictograph+')*)$','u')
 export const isEmoji=s=>s.length<=limits.emoji&&oneEmoji.test(s)
+export function addComment(t,msg,author){
+ const time=new Date()
+ t.comments.push({author,msg,date:key(time),at:time.toISOString(),reactions:{}})
+}
 export function record(t,message,by){
  ;(t.history??=[]).push({by,day:key(new Date()),message,after:t.comments.length})
 }

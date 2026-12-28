@@ -3,7 +3,7 @@ import { deleteApp, initializeServerApp } from 'firebase/app'
 import { connectAuthEmulator, inMemoryPersistence, initializeAuth } from 'firebase/auth'
 import { collection, connectFirestoreEmulator, doc, documentId, getDocs, getFirestore, query, runTransaction, setLogLevel, where } from 'firebase/firestore/lite'
 import { valid } from '../src/backup.js'
-import { addDate, compareDates, finish, key, mapLink, nights, point, recordEdit, shiftDay, states, toDay } from '../src/dates.js'
+import { addComment, addDate, compareDates, finish, key, mapLink, nights, point, recordEdit, shiftDay, states, toDay } from '../src/dates.js'
 import { readEmoji } from '../src/emoji.js'
 import { readBoard, saveBoard } from '../src/store.js'
 
@@ -107,7 +107,7 @@ export function filterDates(items, { status, from, to, search } = {}) {
 export function explain(error) {
   const code = error?.code || ''
   if (code === 'permission-denied') {
-    return 'Access denied. Viewers cannot change dates. If you were just invited, open DateHub in your browser and sign in there once.'
+    return 'Access denied. Viewers cannot change dates or post comments. If you were just invited, open DateHub in your browser and sign in there once.'
   }
   if (code === 'unavailable' || code === 'auth/network-request-failed') return 'Could not reach Firebase. Check your connection.'
   return error?.message || 'Something went wrong.'
@@ -195,6 +195,13 @@ export async function openPlanner(settings, idToken) {
         return { date: find(board, addDate(board, applyChanges(blank, input), me)) }
       })
       return { ...added, ...approximate(input) }
+    },
+    comment(id, text) {
+      return change([id], board => {
+        const date = find(board, id)
+        addComment(date, text, me)
+        return { date }
+      })
     },
     async edit(id, input) {
       const edited = await change([id], board => {

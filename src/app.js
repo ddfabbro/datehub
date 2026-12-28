@@ -6,7 +6,7 @@ import {mapStyle} from './map-style.js'
 import {version} from '../package.json'
 import { valid } from './backup.js'
 import * as cloud from './cloud.js'
-import {states,limits,pad,key,fmt as defaultDate,toDay,shiftDay,finish,duration,rangeText as defaultRange,compareDates,point,mapLink,record,recordEdit,addDate} from './dates.js'
+import {states,limits,pad,key,fmt as defaultDate,toDay,shiftDay,finish,duration,rangeText as defaultRange,compareDates,point,mapLink,record,recordEdit,addComment,addDate} from './dates.js'
 import {finishCode,readEmoji} from './emoji.js'
 // Pinch zooms the map only. Safari ignores touch-action for page zoom, so cancel it here too.
 // MapLibre still receives these events. Single-finger scrolling stays available.
@@ -369,7 +369,7 @@ function detail(t){
  }
  const composer=viewOnly?'':`<div class="entry compose">${face(me)}<form id="comment" class="box">
  <div class="flex writeTabs">${btn('write','Write','chosen')}${btn('preview','Preview')}<small class="push">${esc(me)}</small></div>
- <textarea name="msg" maxlength="4000" rows="3" aria-label="Add a comment" placeholder="Add a comment…">${esc(drafts.get(t.id)||'')}</textarea><div id="preview" class="prose" hidden></div>
+ <textarea name="msg" maxlength="${limits.comment}" rows="3" aria-label="Add a comment" placeholder="Add a comment…">${esc(drafts.get(t.id)||'')}</textarea><div id="preview" class="prose" hidden></div>
  <div class="flex wrap bottom"><small>Markdown supported</small><button class="primary push" ${drafts.get(t.id)?.trim()?'':'disabled'}>Comment</button></div></form></div>`
  const meta=(i,label,body)=>`<div class="fact">${icon(i)}<div><b>${label}</b>${body}</div></div>`
  const side=`<aside>${meta('calendar-days','When',fmt(t.date)+(t.end?' – '+fmt(t.end)+'<br><small>'+duration(t.date,t.end)+'</small>':''))}${meta('map-pin','Location',esc(t.place||'Not set'))}</aside>`
@@ -1028,8 +1028,8 @@ document.addEventListener('submit',async e=>{
  break
  case 'comment':
  if(a.msg){
-  const id=selected,time=new Date()
-  change((d,t)=>t.comments.push({author:me,msg:a.msg,date:key(time),at:time.toISOString(),reactions:{}}),
+  const id=selected
+  change((d,t)=>addComment(t,a.msg,me),
    ()=>{drafts.delete(id);requestAnimationFrame(()=>$('#comment')?.scrollIntoView({block:'nearest'}))},
    ()=>drafts.set(id,[a.msg,drafts.get(id)].filter(Boolean).join('\n\n')))
  }

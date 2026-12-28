@@ -119,7 +119,7 @@ export function createOAuth({ settings, seal: { seal, unseal }, identity, hasAcc
     const app = new URL(redirectUri)
     const name = app.protocol === 'https:' ? `<strong>${escape(app.hostname)}</strong>` : 'A program on <strong>this computer</strong>'
     return page('Connect to DateHub', `<p>${name} wants to use your DateHub planner. It could:</p>
-<ul><li>read all dates, comments and history</li><li>add dates and edit them, if you are an editor or the owner</li></ul>
+<ul><li>read all dates, comments and history</li><li>add and edit dates and post comments, if you are an editor or the owner</li></ul>
 <p>It can’t delete dates, share the planner or change settings. Continue only if you just asked for this.</p>
 <form method="post" action="/consent"><input type="hidden" name="request" value="${seal('consent', { ...request, nonce }, 10 * MINUTES)}">
 <button>Continue with Google</button></form>`, 200, setCookie(nonce, 10 * MINUTES))
