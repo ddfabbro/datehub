@@ -76,6 +76,7 @@ async function assistant(email) {
     protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' },
   })
   assert.equal(result.serverInfo.name, 'datehub')
+  assert.ok(result.instructions.length > 0 && result.instructions.length < 512, 'Keep shared instructions under 512 characters')
   return {
     request,
     async call(name, args = {}) {
