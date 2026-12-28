@@ -106,7 +106,7 @@ describe('dates and comments', () => {
   })
 
   it('saves a chosen pin emoji and shows it with a caption on the map', async () => {
-    await open([row(1, 'Picnic', '2026-01-10', { coords: '10, 20' }), row(2, 'Old idea', '', { coords: '10, 20' })])
+    await open([row(1, 'Picnic', '2026-01-10', { coords: '10, 20' }), row(2, 'Old idea', '', { coords: '10, 20' }), row(3, 'Visited', '2026-01-02', { s: 2, coords: '11, 21' })])
     click('open:1')
     click('edit')
     const type = text => {
@@ -139,12 +139,16 @@ describe('dates and comments', () => {
         touchZoomRotate = { disableRotation() {} }
         addControl() {}
         on() {}
+        off() {}
+        fitBounds() {}
         jumpTo() {}
         remove() {}
         project() { return { x: 0, y: 0 } }
       },
+      LngLatBounds: class { extend() {} },
       Marker: class {
-        constructor({ element }) { pins.push(element) }
+        constructor({ element }) { pins.push(element); this.element = element }
+        remove() { pins.splice(pins.indexOf(this.element), 1) }
         setLngLat() { return this }
         addTo() {}
       },
@@ -152,11 +156,18 @@ describe('dates and comments', () => {
     })
     try {
       click('home')
-      expect(pins.map(p => p.textContent)).toEqual(['🌸Jan 10 · Picnic', '❤️Old idea'])
-      expect(pins.map(p => p.classList.contains('quiet'))).toEqual([false, true])
+      expect(pins.map(p => p.textContent)).toEqual(['🌸Jan 10 · Picnic', '❤️Old idea', '❤️Jan 2 · Visited'])
+      expect(pins.map(p => p.classList.contains('quiet'))).toEqual([false, true, true])
+      click('pins:scheduled')
+      expect(pins.map(p => p.textContent)).toEqual(['🌸Jan 10 · Picnic'])
+      expect(app.querySelector('#pinCount').textContent).toBe('1 pinned')
+      expect(app.querySelector('[data-key="pins:scheduled"]').getAttribute('aria-pressed')).toBe('true')
+      click('pins:all')
+      expect(pins).toHaveLength(3)
     } finally {
       delete maplibregl.Map
       delete maplibregl.Marker
+      delete maplibregl.LngLatBounds
       width.mockRestore()
     }
   })
