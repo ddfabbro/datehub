@@ -27,13 +27,14 @@ const sample = (id, extra = {}) => ({
 })
 
 describe('environment detection', () => {
+  // The first test loads Firebase, which can take several seconds on a cold start.
   it('refuses hosted connections when the build has no site configuration', async () => {
     vi.stubGlobal('__DATEHUB_WEB_CONFIG__', null)
     vi.stubGlobal('location', { hostname: PRODUCTION_HOST })
     vi.resetModules()
     const cloud = await import('../../src/cloud.js')
     expect(() => cloud.observe(vi.fn(), vi.fn())).toThrow(/configured domains/)
-  })
+  }, 20000)
 
   it.each([
     ['localhost', true],
