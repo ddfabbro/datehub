@@ -264,11 +264,11 @@ function drawPins(m,pins){
  m.highlight(false)
 }
 
-const listView={scroll:0}
+const pageSize=10,listView={scroll:0,page:1}
 const norm=x=>x.toLowerCase().trim()
 const splitLabels=t=>[...new Set(t.labels.split(',').map(x=>x.trim()).filter(Boolean))]
 function clearList(){
- query='';filter=-1;listView.scroll=0
+ query='';filter=-1;listView.scroll=0;listView.page=1
 }
 function parseQuery(input){
  const words=norm(input).match(/(?:[^\s"]+|"[^"]*"?)+/g)||[]
@@ -306,15 +306,33 @@ function issueRow(t){
  <span class="flex commentsTotal" aria-label="${n} comments">${icon('message-square')}${n}</span></article>`
 }
 
+function pagination(pages){
+ if(pages<2)return ''
+ const current=listView.page
+ const step=(direction,target,label)=>btn('listPage:'+target+':'+direction,icon('chevron-'+direction),'',label,target<1||target>pages?'disabled':'')
+ const buttons=[]
+ let last=0
+ const numbers=pages<=5?Array.from({length:pages},(_,i)=>i+1):[1,current-1,current,current+1,pages]
+ for(const n of numbers){
+  if(n<=last||n>pages)continue
+  if(n>last+1)buttons.push('<span aria-hidden="true">…</span>')
+  buttons.push(btn('listPage:'+n,n,'','Page '+n,n===current?'aria-current="page"':''))
+  last=n
+ }
+ return '<div class="pagination flex" role="navigation" aria-label="Date pages">'+step('left',current-1,'Previous page')+buttons.join('')+step('right',current+1,'Next page')+'</div>'
+}
 function results(){
  const terms=parseQuery(query),base=board.items.filter(t=>matchesSearch(t,terms))
  const list=base.filter(t=>filter===-1||filter===t.s).sort(compareDates)
 
  const controls=[-1,1,0,2].map(i=>filterButton('filter:'+(i+1),icon(i===-1?'layers':icons[i])+(states[i]||'All')+listCount(i===-1?base.length:base.filter(t=>t.s===i).length),filter===i)).join('')
- const total=list.length+' date'+(list.length===1?'':'s')
+ const pages=Math.ceil(list.length/pageSize)
+ listView.page=Math.min(listView.page,pages||1)
+ const start=(listView.page-1)*pageSize,visible=list.slice(start,start+pageSize)
+ const total=(pages>1?(start+1)+'–'+(start+visible.length)+' of ':'')+list.length+' date'+(list.length===1?'':'s')
  const empty='<div class="center">'+icon('search')+(board.items.length?'<strong>No matching dates</strong>'+btn('clearList','Clear search and filters','act'):'<strong>No dates yet</strong>'+(viewOnly?'':'Use New date to add your first idea.'))+'</div>'
  return (
- `<div class="box"><div class="statusBar" role="group" aria-label="Filter by status">${controls}<small class="push wide" aria-live="polite">${total}</small></div>${list.map(issueRow).join('')||empty}</div>`)
+ `<div class="box"><div class="statusBar" role="group" aria-label="Filter by status">${controls}<small class="push wide" aria-live="polite">${total}</small></div>${visible.map(issueRow).join('')||empty}${pagination(pages)}</div>`)
 }
 function dates(){
  return heading('Dates')+`<div class="listTools"><label class="searchBox">${icon('search')}<input type="search" class="search" aria-label="Search dates" placeholder="Search dates…" value="${esc(query)}"></label></div><div id="rows">${results()}</div>`
@@ -327,9 +345,14 @@ function refreshList(){
  if(focus&&document.activeElement===document.body)Array.from($('#rows').querySelectorAll('button')).find(b=>b.dataset.key===focus)?.focus({preventScroll:true})
 }
 function listAction(k,n){
+ listView.page=k==='listPage'?+n:1
  if(k==='filter')filter=+n-1
  if(k==='clearList'){clearList();$('.search').value=''}
  refreshList()
+ if(k==='listPage'){
+  $('.pagination [aria-current]')?.focus({preventScroll:true})
+  window.scrollTo(0,0)
+ }
 }
 
 const emoji=['❤️','👍','😍','🎉','😂','👀','🙌','😮']
@@ -938,7 +961,7 @@ document.addEventListener('click',async e=>{
  }
  if(k==='new'){modal.close();back=page;draft={s:n?1:0,date:n||''};navigate('editor')}
  if(k==='edit'){draft={...current()};navigate('editor')}
- if(page==='dates'&&['filter','clearList'].includes(k))listAction(k,n)
+ if(page==='dates'&&['filter','clearList','listPage'].includes(k))listAction(k,n)
  if(k==='delete'&&confirm('Delete this date and its comments?'))change(d=>d.items=d.items.filter(t=>t.id!==selected),()=>{page=back;scrollTo(0,0)})
  if(k==='done'&&current()?.s===1){if(finish(current())>today&&!confirm('Mark this date completed today instead of on its future date?'))return;change((d,t)=>{t.s=2;if(t.date>today)t.date=today;if(t.end>=today)t.end=t.date===today?'':today;record(t,'marked this completed for '+defaultRange(t),me)})}
 
@@ -972,7 +995,7 @@ document.addEventListener('click',async e=>{
 })
 document.addEventListener('input',e=>{
  if(e.target.name==='msg'){drafts.set(selected,e.target.value);$('#comment .primary').disabled=!e.target.value.trim()}
- if(e.target.matches('.search')){query=e.target.value;refreshList()}
+ if(e.target.matches('.search')){query=e.target.value;listView.page=1;refreshList()}
  if(e.target.matches('#multi'))scheduleFields()
  if(e.target.matches('#emojiCode')){
   const char=finishCode(e.target.value)

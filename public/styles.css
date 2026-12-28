@@ -251,6 +251,14 @@ dialog::backdrop{background:#42232c55}
 .datehub .statusBar button{padding:6px 10px;font-size:13px;color:var(--sub);min-height:34px;border-radius:6px;font-weight:550}
 .datehub .statusBar button[aria-pressed=true]{box-shadow:0 0 0 1px var(--line);background:var(--paper);color:var(--ink);font-weight:650}
 .datehub .listItem{position:relative;padding:13px 18px;gap:12px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.datehub .pagination{justify-content:center;gap:4px;padding:11px 6px;border-top:1px solid var(--line);color:var(--sub)}
+.datehub .pagination button{min-width:35px;min-height:35px;padding:0 5px;border-radius:7px;font-size:13px;font-weight:600}
+.datehub .pagination [aria-current]{background:var(--action);color:var(--onAction)}
+.datehub .pagination button:disabled{opacity:.4;cursor:default;background:transparent}
+@container(max-width:420px){
+.datehub .pagination{gap:1px}
+.datehub .pagination button{min-width:30px;min-height:40px;padding:0 3px}
+}
 .datehub .listItem:hover{background:var(--wash)}
 .datehub .listState{align-self:flex-start;display:flex;margin-top:3px}
 .datehub .listBody{flex:1;min-width:0}
