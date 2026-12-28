@@ -76,7 +76,8 @@ const summary = t => ({
   ...(t.emoji && { emoji: t.emoji }),
 })
 
-const details = t => ({
+const details = (t, siteUrl) => ({
+  url: siteUrl + '#/dates/' + t.id,
   ...summary(t),
   ...(t.coords && { coordinates: t.coords }),
   description: t.desc,
@@ -161,11 +162,11 @@ export async function openPlanner(settings, idToken) {
         const { board, rev } = await read(ids)
         const draft = structuredClone(board)
         const { date, unchanged } = fn(draft)
-        if (unchanged) return details(date)
+        if (unchanged) return details(date, settings.siteUrl)
         if (!valid(draft)) throw new Error('That change would make the planner invalid.')
         try {
           await saveBoard({ db, content, doc, runTransaction }, board, draft, rev)
-          return details(date)
+          return details(date, settings.siteUrl)
         } catch (error) {
           if (error.code !== 'conflict' || attempt === 3) throw error
         }
@@ -183,10 +184,16 @@ export async function openPlanner(settings, idToken) {
       const { board } = await read()
       const found = filterDates(board.items, filters)
       const limit = filters.limit ?? 50
-      return { planner: board.name, today: key(new Date()), total: found.length, dates: found.slice(0, limit).map(summary) }
+      const page = filters.page ?? 1
+      const start = (page - 1) * limit
+      return {
+        planner: board.name, today: key(new Date()), total: found.length, page, limit,
+        next_page: start + limit < found.length ? page + 1 : null,
+        dates: found.slice(start, start + limit).map(summary),
+      }
     },
     async get(id) {
-      return details(find((await read([id])).board, id))
+      return details(find((await read([id])).board, id), settings.siteUrl)
     },
     async add(input) {
       // Reads everything, so a wrong counter can't make the new date replace an existing one.

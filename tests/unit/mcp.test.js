@@ -77,6 +77,16 @@ describe('settings', () => {
     expect(loadSettings(ENV).url).toBe(URL_)
   })
 
+  it('uses a configurable site for links and keeps demo links local', () => {
+    expect(loadSettings(ENV).siteUrl).toBe('https://demo-host.web.app/')
+    const config = { ...ENV, DATEHUB_SITE_URL: 'https://example.com/plans/' }
+    expect(loadSettings(config).siteUrl).toBe(config.DATEHUB_SITE_URL)
+    expect(loadSettings({ ...config, DATEHUB_EMULATOR: '1' }).siteUrl).toBe('http://127.0.0.1:5000/')
+    for (const url of ['http://example.com', 'https://user@example.com', 'https://example.com/?key=test', 'https://example.com/#test']) {
+      expect(() => loadSettings({ ...ENV, DATEHUB_SITE_URL: url })).toThrow(/DATEHUB_SITE_URL/)
+    }
+  })
+
   it('keeps the test sign-in on this computer and the demo project', () => {
     const settings = loadSettings({ ...ENV, DATEHUB_EMULATOR: '1' })
     expect(settings).toMatchObject({ host: '127.0.0.1', url: 'http://127.0.0.1:8787', projectId: 'demo-datehub' })
