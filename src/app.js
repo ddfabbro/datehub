@@ -390,17 +390,18 @@ function detail(t){
  if(j)list.push(postHTML(t.comments[j-1],j-1))
  for(const h of events.get(j)||[])list.push(`<div class="event"><span>${icon('history')}</span><div><b>${esc(h.by)}</b> ${esc(h.message)} <small>· ${fmt(h.day)}</small></div></div>`)
  }
+ const complete=t.s===1?btn('done',icon('check')+'Mark as completed','act'):''
  const composer=viewOnly?'':`<div class="entry compose">${face(me)}<form id="comment" class="box">
  <div class="flex writeTabs">${btn('write','Write','chosen')}${btn('preview','Preview')}<small class="push">${esc(me)}</small></div>
  <textarea name="msg" maxlength="${limits.comment}" rows="3" aria-label="Add a comment" placeholder="Add a comment…">${esc(drafts.get(t.id)||'')}</textarea><div id="preview" class="prose" hidden></div>
- <div class="flex wrap bottom"><small>Markdown supported</small><button class="primary push" ${drafts.get(t.id)?.trim()?'':'disabled'}>Comment</button></div></form></div>`
+ <div class="flex wrap bottom"><small>Markdown supported</small><div class="flex push commentActions">${complete}<button class="primary" ${drafts.get(t.id)?.trim()?'':'disabled'}>Comment</button></div></div></form></div>`
  const meta=(i,label,body)=>`<div class="fact">${icon(i)}<div><b>${label}</b>${body}</div></div>`
- const side=`<aside>${meta('calendar-days','When',fmt(t.date)+(t.end?' – '+fmt(t.end)+'<br><small>'+duration(t.date,t.end)+'</small>':''))}${meta('map-pin','Location',esc(t.place||'Not set'))}</aside>`
- const complete=t.s===1&&!viewOnly?'<div class="complete flex wrap">'+icon('circle-check')+'<strong>Scheduled</strong>'+btn('done',icon('check')+'Mark as completed','primary push')+'</div>':''
+ const status=meta(icons[t.s],'Status',badge(states[t.s],t.s))
+ const opened=t.author?meta('user','Opened by',esc(t.author)+(t.opened?'<br><small>'+fmt(t.opened)+'</small>':'')):''
+ const side=`<aside>${status}${meta('calendar-days','When',fmt(t.date)+(t.end?' – '+fmt(t.end)+'<br><small>'+duration(t.date,t.end)+'</small>':''))}${meta('map-pin','Location',esc(t.place||'Not set'))}${opened}</aside>`
  return `<div class="issue">
  <div class="flex wrap issueTitle"><h2>${esc(t.title)}</h2><div class="flex push threadActions">${viewOnly?'':btn('edit',icon('pencil')+'Edit','act')}${btn('copyDate',icon('link')+'Copy link','act')}</div></div>
- <div class="flex wrap summary"><span class="badge b${t.s}">${icon(icons[t.s])}${states[t.s]}</span>${t.author?'<small>'+esc(t.author)+' opened '+(t.opened?'on '+fmt(t.opened):'this date')+'</small>':''}<small class="flex">${icon('message-square')}${t.comments.length} comment${t.comments.length===1?'':'s'}</small></div>
- <div class="discussion"><div class="thread">${list.join('')}${composer}${complete}</div>${side}</div></div>`
+ <div class="discussion"><div class="thread">${list.join('')}${composer}</div>${side}</div></div>`
 }
 // Older comments have a day but no time.
 function stampText(c){
