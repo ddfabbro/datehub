@@ -377,9 +377,9 @@ function face(name){
 const edits=new Map()
 let historyFor,expanded,threadId
 const postAt=(t,index)=>index==='origin'?t:t.comments[index]
-const mine=c=>c.author===me
+const mine=c=>c.authorUid?c.authorUid===account.uid:c.author===me
 const canRevise=(p,index)=>!viewOnly&&p&&(index==='origin'||mine(p))
-const postKey=(p,index)=>index==='origin'?JSON.stringify([p.desc,p.versions?.length]):JSON.stringify([p.author,p.at,p.date,p.msg,p.versions?.length])
+const postKey=(p,index)=>index==='origin'?JSON.stringify([p.desc,p.versions?.length]):JSON.stringify([p.id,p.author,p.at,p.date,p.msg,p.versions?.length])
 function matchesEdit(t,edit){
  const post=postAt(t,edit.index)
  return canRevise(post,edit.index)&&postKey(post,edit.index)===edit.key
@@ -1117,7 +1117,7 @@ document.addEventListener('submit',async e=>{
  case 'comment':
  if(a.msg){
   const id=selected
-  change((d,t)=>addComment(t,a.msg,me),
+  change((d,t)=>addComment(t,a.msg,me,account.uid),
    ()=>{drafts.delete(id);requestAnimationFrame(()=>$('#comment')?.scrollIntoView({block:'nearest'}))},
    ()=>drafts.set(id,[a.msg,drafts.get(id)].filter(Boolean).join('\n\n')))
  }

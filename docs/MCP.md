@@ -1,19 +1,24 @@
 # Use DateHub from an AI assistant
 
-The MCP server lets an assistant, such as Claude or Codex, read your planner, add and edit dates, and post comments. It's optional and runs online next to your site. Each person signs in with their own Google account, and `firestore.rules` gives the assistant the same access that person has in the app.
+The MCP server lets an assistant, such as Claude or Codex, read your planner, add and edit dates, post and edit comments. It's optional and runs online next to your site. Each person signs in with their own Google account, and `firestore.rules` gives the assistant the same access that person has in the app.
 
 | Tool         | What it does                                              |
 | ------------ | --------------------------------------------------------- |
 | `list_dates` | Searches dates by status, days or words, one page at a time |
-| `get_date` | Returns the date link, description, comments and date history |
-| `add_date`   | Adds an idea or a scheduled date                          |
-| `edit_date`  | Changes the fields you ask for                            |
-| `add_comment` | Posts Markdown `text` (up to 4,000 characters) on a date by `id` as the signed-in user |
+| `get_date` | Returns the date link, description, comments with IDs, edited flags and date history |
+| `add_date` | Adds an idea or a scheduled date |
+| `edit_date` | Changes the fields you ask for |
+| `add_comment` | Posts Markdown `text` (up to 4,000 characters) as the signed-in user |
+| `edit_comment` | Replaces the text of your own comment using `id`, `comment_id` and `text` |
+| `get_edit_history` | Returns date changes and description versions, or the versions of one comment |
 
 `list_dates` starts at `page` 1 with a default `limit` of 50 (maximum 200).
 Use `next_page` with the same filters and limit until it is null. The total
 counts all matching dates. Each call reads the current planner, so changes
 between calls can move results.
+
+Use the date `id` for each tool that works on an existing date. Get the
+`comment_id` from `get_date` to target a comment. Without it, `get_edit_history` returns the description versions and date changes. Only comments marked `mine` have a matching account ID and can be edited through MCP.
 
 The assistant can set the same fields as the date form, including the emoji on the map (an emoji or a code such as `:ramen:`) and a full Google Maps link, which fills in the location. Short `maps.app.goo.gl` links don't work.
 

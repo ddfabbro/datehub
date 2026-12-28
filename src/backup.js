@@ -4,7 +4,8 @@ const timeOK=x=>x===undefined||typeof x==='string'&&!Number.isNaN(Date.parse(x))
 const reactionsOK=r=>Object.values(r).every(a=>Array.isArray(a)&&a.every(x=>typeof x==='string'))
 const versionsOK=p=>p.versions===undefined||Array.isArray(p.versions)&&p.versions.every(v=>typeof v?.text==='string'&&typeof v.by==='string'&&typeof v.at==='string'&&timeOK(v.at))
 function validComment(c){
- return typeof c?.author==='string'&&typeof c.msg==='string'&&timeOK(c.at)&&versionsOK(c)&&c.reactions&&reactionsOK(c.reactions)
+ return typeof c?.author==='string'&&typeof c.msg==='string'&&timeOK(c.at)&&versionsOK(c)&&c.reactions&&reactionsOK(c.reactions)&&
+  (c.id===undefined||typeof c.id==='string')&&(c.authorUid===undefined||typeof c.authorUid==='string')
 }
 function validTimeline(t){
  return versionsOK(t)&&(!t.author||typeof t.author==='string')&&dateOK(t.opened)&&(!t.reactions||reactionsOK(t.reactions))&&(!t.history||Array.isArray(t.history)&&t.history.every(h=>typeof h?.by==='string'&&typeof h.message==='string'&&dateOK(h.day)&&timeOK(h.at)&&Number.isInteger(h.after)))

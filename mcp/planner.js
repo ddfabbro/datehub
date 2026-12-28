@@ -1,9 +1,10 @@
 // Reads and changes the planner as the signed-in user. firestore.rules decides what is allowed.
+import { createHash } from 'node:crypto'
 import { deleteApp, initializeServerApp } from 'firebase/app'
 import { connectAuthEmulator, inMemoryPersistence, initializeAuth } from 'firebase/auth'
 import { collection, connectFirestoreEmulator, doc, documentId, getDocs, getFirestore, query, runTransaction, setLogLevel, where } from 'firebase/firestore/lite'
 import { valid } from '../src/backup.js'
-import { addComment, addDate, compareDates, finish, key, mapLink, nights, point, recordEdit, shiftDay, states, toDay } from '../src/dates.js'
+import { addComment, addDate, compareDates, finish, key, mapLink, nights, point, recordEdit, reviseText, shiftDay, states, toDay } from '../src/dates.js'
 import { readEmoji } from '../src/emoji.js'
 import { readBoard, saveBoard } from '../src/store.js'
 
@@ -76,16 +77,33 @@ const summary = t => ({
   ...(t.emoji && { emoji: t.emoji }),
 })
 
-const details = (t, siteUrl) => ({
-  url: siteUrl + '#/dates/' + t.id,
-  ...summary(t),
-  ...(t.coords && { coordinates: t.coords }),
-  description: t.desc,
-  ...(t.author && { added_by: t.author }),
-  ...(t.opened && { added_on: t.opened }),
-  comments: t.comments.map(c => ({ by: c.author, at: c.at || c.date, text: c.msg })),
-  history: (t.history || []).map(h => ({ by: h.by, on: h.day, change: h.message })),
-})
+// A legacy comment has no stored ID. Its original text survives later edits.
+function commentId(date, comment) {
+  if (comment.id) return comment.id
+  const original = comment.versions?.[0]?.text ?? comment.msg
+  const key = JSON.stringify([date.id, comment.author, comment.at || comment.date, original])
+  return 'legacy-' + createHash('sha256').update(key).digest('hex').slice(0, 32)
+}
+
+function findComment(date, id) {
+  const matches = date.comments.filter(c => commentId(date, c) === id)
+  if (matches.length !== 1) throw new Error('Comment missing or ambiguous. Use get_date to check the discussion.')
+  return matches[0]
+}
+
+const timeline = date => (date.history || []).map(h => ({
+  by: h.by, on: h.day, ...(h.at && { at: h.at }), change: h.message,
+}))
+
+function versions(post, description) {
+  const edits = post.versions || []
+  const texts = [...edits.map(v => v.text), description ? post.desc : post.msg]
+  return texts.map((text, i) => ({
+    text, current: i === edits.length,
+    by: i ? edits[i - 1].by : post.author,
+    at: i ? edits[i - 1].at : description ? post.opened : post.at || post.date,
+  }))
+}
 
 // Some links hold only the center of the map view.
 const approximate = input => input.maps_link && input.coordinates === undefined && !mapLink(input.maps_link).exact
@@ -139,6 +157,21 @@ export async function openPlanner(settings, idToken) {
     throw new Error('Your sign-in has ended. Connect DateHub again.')
   }
   const me = auth.currentUser.displayName || 'Member'
+  const uid = auth.currentUser.uid
+  const details = t => ({
+    ...summary(t),
+    url: settings.siteUrl + '#/dates/' + t.id,
+    ...(t.coords && { coordinates: t.coords }),
+    description: t.desc,
+    description_edited: !!t.versions?.length,
+    ...(t.author && { added_by: t.author }),
+    ...(t.opened && { added_on: t.opened }),
+    comments: t.comments.map(c => ({
+      comment_id: commentId(t, c), by: c.author, at: c.at || c.date, text: c.msg,
+      mine: c.authorUid === uid, edited: !!c.versions?.length,
+    })),
+    history: timeline(t),
+  })
   const content = collection(db, 'planners', 'main', 'content')
 
   // Reads the given dates, or all of them. One query, so the dates belong to the revision that is read with them.
@@ -162,11 +195,11 @@ export async function openPlanner(settings, idToken) {
         const { board, rev } = await read(ids)
         const draft = structuredClone(board)
         const { date, unchanged } = fn(draft)
-        if (unchanged) return details(date, settings.siteUrl)
+        if (unchanged) return details(date)
         if (!valid(draft)) throw new Error('That change would make the planner invalid.')
         try {
           await saveBoard({ db, content, doc, runTransaction }, board, draft, rev)
-          return details(date, settings.siteUrl)
+          return details(date)
         } catch (error) {
           if (error.code !== 'conflict' || attempt === 3) throw error
         }
@@ -193,7 +226,7 @@ export async function openPlanner(settings, idToken) {
       }
     },
     async get(id) {
-      return details(find((await read([id])).board, id), settings.siteUrl)
+      return details(find((await read([id])).board, id))
     },
     async add(input) {
       // Reads everything, so a wrong counter can't make the new date replace an existing one.
@@ -206,7 +239,22 @@ export async function openPlanner(settings, idToken) {
     comment(id, text) {
       return change([id], board => {
         const date = find(board, id)
-        addComment(date, text, me)
+        addComment(date, text, me, uid)
+        return { date }
+      })
+    },
+    async history(id, comment_id) {
+      const date = find((await read([id])).board, id)
+      if (comment_id) return { id, comment_id, versions: versions(findComment(date, comment_id), false) }
+      return { id, history: timeline(date), versions: versions(date, true) }
+    },
+    editComment(id, comment_id, text) {
+      return change([id], board => {
+        const date = find(board, id)
+        const comment = findComment(date, comment_id)
+        if (comment.authorUid !== uid) throw new Error('Only your own comments with a verified author can be edited.')
+        if (comment.msg === text) return { date, unchanged: true }
+        reviseText(comment, text, me)
         return { date }
       })
     },
