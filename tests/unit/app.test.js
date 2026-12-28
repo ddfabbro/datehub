@@ -325,10 +325,11 @@ describe('dates and comments', () => {
     expect(save).not.toHaveBeenCalled()
   })
 
-  it('puts Copy link beside Edit in the title and keeps date details in the sidebar', async () => {
+  it('puts Copy link beside Edit details in the title and keeps date details in the sidebar', async () => {
     await open([row(3, 'Dinner', '2027-05-14', { end: '2027-05-16', author: 'Alex', opened: '2027-05-01', place: 'Lake <Como>' })])
     click('open:3')
     expect(app.querySelector('.summary')).toBeNull()
+    expect(app.querySelector('.discussionTabs .count').textContent).toBe('0')
     const facts = app.querySelectorAll('.discussion aside .fact')
     expect(facts[3].textContent).toContain('Opened byAlex')
     expect(facts[3].querySelector('small').textContent).toBe('May 1, 2027')
@@ -340,7 +341,7 @@ describe('dates and comments', () => {
     const actions = app.querySelector('.issueTitle .threadActions')
     expect(actions.previousElementSibling.textContent).toBe('Dinner')
     expect(Array.from(actions.children, b => [b.dataset.key, b.textContent])).toEqual([
-      ['edit', 'Edit'], ['copyDate', 'Copy link'],
+      ['edit', 'Edit details'], ['copyDate', 'Copy link'],
     ])
     expect(app.querySelector('.issue > :first-child').classList.contains('issueTitle')).toBe(true)
   })
@@ -602,6 +603,61 @@ describe('dates and comments', () => {
     expect(save).toHaveBeenCalledOnce()
   })
 
+  function revision(text) {
+    const field = app.querySelector('#revise textarea')
+    field.value = text
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    app.querySelector('#revise').requestSubmit()
+  }
+
+  it('keeps date edits chronological and comment revisions in the discussion', async () => {
+    await open([row(1, 'Picnic', '2027-01-01', { desc: 'Original', place: 'Park' })])
+    click('open:1')
+    click('revise:origin')
+    click('preview')
+    expect(app.querySelector('#revise .prose').textContent).toContain('Original')
+    expect(app.querySelector('#comment textarea').hidden).toBe(false)
+    click('write')
+    revision('First version')
+    comment('Tea')
+    click('revise:origin')
+    revision('Second version')
+    click('revise:0')
+    revision('Coffee')
+    click('versions:0')
+    expect(app.querySelector('.versions').textContent).toMatch(/Coffee.*Tea/s)
+    click('thread:history')
+    expect(app.querySelectorAll('.event')).toHaveLength(2)
+    expect(app.querySelector('#comment')).toBeNull()
+    expect(app.querySelector('.thread').textContent).not.toContain('Coffee')
+    click('versions:origin')
+    expect(app.querySelector('.versions').textContent).toMatch(/Second version.*First version.*Original/s)
+    click('thread:comments')
+    expect(app.querySelector('.event')).toBeNull()
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(4))
+    const saved = save.mock.calls[3][1].items[0]
+    expect(saved).toMatchObject({ place: 'Park', title: 'Picnic', desc: 'Second version' })
+    expect(saved.history.map(h => h.after)).toEqual([0, 1])
+    expect(saved.comments[0].versions[0]).toMatchObject({ text: 'Tea', by: 'Owner' })
+    click('edit')
+    expect(app.querySelector('#editor [name=desc]')).toBeNull()
+  })
+
+  it('keeps drafts after a failed save and protects a remotely updated post', async () => {
+    const item = row(1, 'Picnic', '', { desc: 'Original' })
+    await open([item])
+    click('open:1')
+    save = vi.fn(async () => { throw Error('Offline') })
+    click('revise:origin')
+    revision('Keep this')
+    await vi.waitFor(() => expect(app.querySelector('#revise textarea')?.value).toBe('Keep this'))
+    receive({ board: board([{ ...item, desc: 'Updated' }]), rev: 2, role: 'owner' })
+    expect(app.querySelector('.stale textarea').value).toBe('Keep this')
+    expect(app.querySelector('#revise')).toBeNull()
+    click('discard')
+    expect(app.querySelector('.origin').textContent).toContain('Updated')
+  })
+
   it('lets authors and the owner delete comments', async () => {
     const said = (author, msg) => ({ author, msg, date: '2026-01-02', reactions: {} })
     const items = [row(1, 'Picnic', '2027-01-01', {
@@ -610,11 +666,16 @@ describe('dates and comments', () => {
     })]
     await open(items, 'editor', 'Alex')
     click('open:1')
+    expect(app.querySelector('[data-key="revise:0"]')).toBeNull()
+    expect(app.querySelector('[data-key="revise:1"]')).toBeTruthy()
     expect(app.querySelector('[data-key="uncomment:0"]')).toBeNull()
     expect(app.querySelector('[data-key="uncomment:1"]')).toBeTruthy()
     await open(items, 'viewer', 'Alex')
     click('open:1')
     expect(app.querySelector('[data-key^=uncomment]')).toBeNull()
+    expect(app.querySelector('[data-key^=revise]')).toBeNull()
+    click('thread:history')
+    expect([...app.querySelectorAll('.event b')].map(b => b.parentNode.textContent.split(' ·')[0])).toEqual(['Sam edited', 'Sam moved'])
     await open(items)
     click('open:1')
     click('uncomment:0')

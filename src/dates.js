@@ -59,14 +59,22 @@ export function addComment(t,msg,author){
  t.comments.push({author,msg,date:key(time),at:time.toISOString(),reactions:{}})
 }
 export function record(t,message,by){
- ;(t.history??=[]).push({by,day:key(new Date()),message,after:t.comments.length})
+ const time=new Date()
+ ;(t.history??=[]).push({by,day:key(time),at:time.toISOString(),message,after:t.comments.length})
+}
+export function reviseText(post,text,by){
+ const field='msg' in post?'msg':'desc'
+ if(post[field]===text)return
+ ;(post.versions??=[]).push({text:post[field],by,at:new Date().toISOString()})
+ post[field]=text
+ if(field==='desc')record(post,'edited the description',by)
 }
 export function recordEdit(t,a,by){
  if(a.s!==t.s||t.date!==a.date||(t.end||'')!==a.end){
   const when=rangeText(a)
   record(t,a.s===0?'moved this to Backlog':a.s===2?'marked this completed for '+when:(t.s===1?'rescheduled this for ':'scheduled this for ')+when,by)
  }
- if(a.desc!==t.desc)record(t,'edited the description',by)
+ if(a.desc!==undefined)reviseText(t,a.desc,by)
  if(a.title!==t.title)record(t,'renamed this from “'+t.title+'”',by)
  if(a.place!==t.place||a.coords!==t.coords)record(t,'updated the location',by)
  if(a.emoji!==(t.emoji||''))record(t,a.emoji?'changed the map pin to '+a.emoji:'reset the map pin',by)

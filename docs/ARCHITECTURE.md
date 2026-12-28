@@ -127,6 +127,18 @@ it, so another backend means replacing that file and keeping its exports. The op
 The browser is not trusted. A new backend must enforce everything in `firestore.rules`
 on its own side, with tests like those in `tests/rules/`.
 
+## Text revisions
+
+The Comments tab shows the discussion. Edit history shows date changes in append order.
+Older history entries have only a day. New ones include an ISO timestamp. The
+`after` comment offset remains for compatibility with older clients.
+
+When text changes, the date or comment stores the previous text, the editor's
+display name and the time of the edit in `versions`. The current text stays in
+`desc` or `msg`. Everyone who can read the date can also read these versions,
+including in backups. Versions count toward the date size limit and disappear
+with the date or comment.
+
 ## Limits
 
 - Each date must stay under 900,000 JSON bytes (Firestore's document limit is 1 MiB).
