@@ -283,7 +283,7 @@ dialog::backdrop{background:#42232c55}
 .datehub #calSlot .cal{height:100%}
 .datehub .linkedGrid.expanded{grid-template-columns:1fr}
 .datehub .expanded #calSlot{display:none}
-.datehub .expanded #live{height:clamp(350px,64vh,680px)}
+.datehub .expanded #live{flex:none;height:clamp(350px,64vh,680px)}
 .datehub .linkedGrid .line{padding:11px 14px}
 .datehub .linkedGrid .line button{min-width:26px}
 .datehub .linkedGrid .line .act{padding:3px 9px;font-size:12px}
