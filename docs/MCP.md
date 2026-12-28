@@ -4,11 +4,16 @@ The MCP server lets an assistant, such as Claude or Codex, read your planner, ad
 
 | Tool         | What it does                                              |
 | ------------ | --------------------------------------------------------- |
-| `list_dates` | Finds dates by status, days or words                      |
-| `get_date`   | Shows one date with its description, comments and history |
+| `list_dates` | Searches dates by status, days or words, one page at a time |
+| `get_date` | Returns the date link, description, comments and date history |
 | `add_date`   | Adds an idea or a scheduled date                          |
 | `edit_date`  | Changes the fields you ask for                            |
 | `add_comment` | Posts Markdown `text` (up to 4,000 characters) on a date by `id` as the signed-in user |
+
+`list_dates` starts at `page` 1 with a default `limit` of 50 (maximum 200).
+Use `next_page` with the same filters and limit until it is null. The total
+counts all matching dates. Each call reads the current planner, so changes
+between calls can move results.
 
 The assistant can set the same fields as the date form, including the emoji on the map (an emoji or a code such as `:ramen:`) and a full Google Maps link, which fills in the location. Short `maps.app.goo.gl` links don't work.
 
@@ -36,6 +41,7 @@ In the [Google Cloud console](https://console.cloud.google.com/auth/clients), se
 | Variable               | Value                                                              |
 | ---------------------- | ------------------------------------------------------------------ |
 | `DATEHUB_MCP_URL`      | The server's address without a path, such as `https://mcp.example.com` |
+| `DATEHUB_SITE_URL` | Optional HTTPS address of the DateHub site, including any folder, such as `https://example.com/plans/`. Direct links default to `https://<projectId>.web.app/`. |
 | `DATEHUB_MCP_KEY`      | **Secret.** 32 random bytes in base64: `openssl rand -base64 32`   |
 | `GOOGLE_CLIENT_ID`     | From step 1                                                        |
 | `GOOGLE_CLIENT_SECRET` | **Secret.** From step 1                                            |

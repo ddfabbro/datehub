@@ -119,6 +119,15 @@ test('an assistant reads and changes dates with the access of its user', async (
   assert.deepEqual(all.dates.map(t => t.title).sort(), ['Cinema', 'Hike', 'Museum', 'Picnic'])
   assert.equal(new Set(all.dates.map(t => t.id)).size, 4)
 
+  const first = await mine.call('list_dates', { status: 'backlog', limit: 2 })
+  const last = await mine.call('list_dates', { status: 'backlog', limit: 2, page: first.next_page })
+  assert.equal(first.next_page, 2)
+  assert.equal(last.total, 3)
+  assert.equal(last.next_page, null)
+  assert.deepEqual([...first.dates, ...last.dates], all.dates.filter(t => t.status === 'backlog'))
+  assert.ok((await mine.call('list_dates', { page: 0 })).error)
+  assert.equal(added.url, 'http://127.0.0.1:5000/#/dates/' + added.id)
+
   // A comment written by someone else in the meantime stays.
   const stored = doc(owner.root, 'content', String(added.id))
   const comments = [{ author: 'Sam', msg: 'Yes', date: '2026-01-01', reactions: {} }]

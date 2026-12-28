@@ -10,7 +10,7 @@ export function loadSettings(env = process.env) {
   if (env.DATEHUB_EMULATOR === '1') {
     return {
       port, apps, host: '127.0.0.1', url: `http://127.0.0.1:${port}`, key: 'only for the local emulators, never online',
-      projectId: 'demo-datehub', apiKey: 'demo-datehub',
+      projectId: 'demo-datehub', apiKey: 'demo-datehub', siteUrl: 'http://127.0.0.1:5000/',
       emulator: {
         auth: env.FIREBASE_AUTH_EMULATOR_HOST || '127.0.0.1:9099',
         firestore: env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8080',
@@ -25,7 +25,12 @@ export function loadSettings(env = process.env) {
   }
   if (env.DATEHUB_MCP_KEY.trim().length < 43) throw new Error('DATEHUB_MCP_KEY is too short. Use 32 random bytes in base64.')
   if (!/^[a-z][a-z0-9-]+$/.test(env.DATEHUB_PROJECT_ID)) throw new Error('DATEHUB_PROJECT_ID is not valid.')
+  const site = new URL(env.DATEHUB_SITE_URL || `https://${env.DATEHUB_PROJECT_ID}.web.app/`)
+  if (site.protocol !== 'https:' || site.username || site.password || site.search || site.hash) {
+    throw new Error('DATEHUB_SITE_URL must be an HTTPS site address without credentials, query or fragment.')
+  }
   return {
+    siteUrl: site.href,
     port, apps, host: '0.0.0.0', url: url.origin, key: env.DATEHUB_MCP_KEY.trim(),
     projectId: env.DATEHUB_PROJECT_ID, apiKey: env.DATEHUB_API_KEY.trim(),
     googleClientId: env.GOOGLE_CLIENT_ID.trim(), googleClientSecret: env.GOOGLE_CLIENT_SECRET.trim(),

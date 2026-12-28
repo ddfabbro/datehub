@@ -50,6 +50,7 @@ export function createServer(open, version) {
       from: day.optional().describe('Only dates on or after this day'),
       to: day.optional().describe('Only dates on or before this day'),
       search: z.string().max(200).optional().describe('Words to find in the title, place, description or author'),
+      page: z.number().int().positive().optional().describe('Start at 1. Use next_page with the same filters and limit to continue.'),
       limit: z.number().int().min(1).max(200).optional().describe('50 when left out'),
     }),
     annotations: reads,
@@ -57,7 +58,7 @@ export function createServer(open, version) {
 
   tool('get_date', {
     title: 'Show a date',
-    description: 'Shows one date with its description, comments and history.',
+    description: 'Shows the date link, description, comments and history.',
     inputSchema: z.object({ id }),
     annotations: reads,
   }, (planner, input) => planner.get(input.id))
