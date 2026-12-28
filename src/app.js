@@ -6,7 +6,7 @@ import {mapStyle} from './map-style.js'
 import {version} from '../package.json'
 import { valid } from './backup.js'
 import * as cloud from './cloud.js'
-import {states,limits,pad,key,fmt as defaultDate,toDay,shiftDay,finish,duration,rangeText as defaultRange,compareDates,point,mapLink,record,recordEdit,addComment,addDate} from './dates.js'
+import {states,limits,pad,key,fmt as defaultDate,toDay,shiftDay,finish,duration,rangeText as defaultRange,compareDates,point,mapLink,record,recordEdit,reviseText,addComment,addDate} from './dates.js'
 import {finishCode,readEmoji} from './emoji.js'
 // Pinch zooms the map only. Safari ignores touch-action for page zoom, so cancel it here too.
 // MapLibre still receives these events. Single-finger scrolling stays available.
@@ -374,22 +374,54 @@ function face(name){
  if(!name)return '<div class="avatar other" aria-hidden="true">'+icon('file-text')+'</div>'
  return '<div class="avatar '+(name===me?'':'other')+'" aria-hidden="true">'+esc(Array.from(name)[0])+'</div>'
 }
+const edits=new Map()
+let historyFor,expanded,threadId
+const postAt=(t,index)=>index==='origin'?t:t.comments[index]
+const mine=c=>c.author===me
+const canRevise=(p,index)=>!viewOnly&&p&&(index==='origin'||mine(p))
+const postKey=(p,index)=>index==='origin'?JSON.stringify([p.desc,p.versions?.length]):JSON.stringify([p.author,p.at,p.date,p.msg,p.versions?.length])
+function matchesEdit(t,edit){
+ const post=postAt(t,edit.index)
+ return canRevise(post,edit.index)&&postKey(post,edit.index)===edit.key
+}
+function versionsHTML(post,first){
+ const versions=post.versions
+ const rows=versions.map(v=>v.text).concat(first?post.desc:post.msg).map((text,i)=>{
+  const previous=versions[i-1]
+  const label=i===versions.length?'Current':i?'Version '+(i+1):'Original'
+  const when=previous?esc(previous.by)+' · '+stampText(previous):first?fmt(post.opened):stampText(post)
+  return `<div><small><b>${label}</b>${when?' · '+when:''}</small><div class="prose">${md.render(text||'_No description yet._')}</div></div>`
+ })
+ return '<section class="versions"><strong>'+(first?'Description':'Comment')+' versions</strong>'+rows.reverse().join('')+'</section>'
+}
+function inlineEditor(edit,first){
+ return `<form id="revise">
+ <div class="flex writeTabs">${btn('write','Write','chosen')}${btn('preview','Preview')}</div>
+ <textarea name="revision" rows="4" aria-label="Edit ${first?'description':'comment'}" maxlength="${first?limits.desc:limits.comment}">${esc(edit.text)}</textarea>
+ <div class="prose" hidden></div>
+ <div class="flex wrap bottom"><small>Markdown supported</small>${btn('discard','Cancel','push')}<button class="primary" ${edit.text.trim()===edit.original||!first&&!edit.text.trim()?'disabled':''}>${icon('check')}Save</button></div></form>`
+}
 function postHTML(post,index){
  const first=index==='origin',author=post.author,date=first?post.opened:post.at||post.date
+ const edit=edits.get(selected),editing=edit?.index===index&&matchesEdit(current(),edit),open=expanded===index
+ const edited=post.versions?.length?btn('versions:'+index,'Edited','edited','','aria-expanded="'+open+'"'):''
+ const action=!editing&&canRevise(post,index)?btn('revise:'+index,icon('pencil')+'Edit','editText','Edit '+(first?'description':'comment')):''
+ const remove=!first&&!editing&&canDelete(post)?btn('uncomment:'+index,icon('trash-2'),'','Delete comment'):''
+ const body=editing?inlineEditor(edit,first):'<div class="prose">'+md.render(first?post.desc||'_No description yet._':post.msg)+'</div>'+reactBar(post,index)
  return `<article class="entry ${first?'origin':''}">${face(author)}<div class="box">
- <div class="posthead flex wrap"><strong>${esc(author||(first?'Description':'Guest'))}</strong><small>${date?(first?'opened on '+fmt(date):'commented on '+stampText(post)):first&&author?'opened this date':''}</small>${first&&author?'<span class="authorTag push">Author</span>':''}${!first&&canDelete(post)?btn('uncomment:'+index,icon('trash-2'),'push','Delete comment'):''}</div>
- <div class="prose">${md.render(first?post.desc||'_No description yet._':post.msg)}</div>${reactBar(post,index)}</div></article>`
+ <div class="posthead flex wrap"><strong>${esc(author||(first?'Description':'Guest'))}</strong><small>${date?(first?'opened on '+fmt(date):'commented on '+stampText(post)):first&&author?'opened this date':''}</small>${edited}
+ <div class="flex push">${first&&author?'<span class="authorTag">Author</span>':''}${action}${remove}</div></div>
+ ${body}${open&&edited?versionsHTML(post,first):''}</div></article>`
 }
 function detail(t){
- const list=[postHTML(t,'origin')],events=new Map()
- for(const h of t.history||[]){
- if(!events.has(h.after))events.set(h.after,[])
- events.get(h.after).push(h)
- }
- for(let j=0;j<=t.comments.length;j++){
- if(j)list.push(postHTML(t.comments[j-1],j-1))
- for(const h of events.get(j)||[])list.push(`<div class="event"><span>${icon('history')}</span><div><b>${esc(h.by)}</b> ${esc(h.message)} <small>· ${fmt(h.day)}</small></div></div>`)
- }
+ const edit=edits.get(t.id)
+ const conflict=edit&&!matchesEdit(t,edit)?`<div class="box stale"><strong>This post changed. Copy your draft before closing it.</strong><textarea readonly aria-label="Unsaved edit">${esc(edit.text)}</textarea>${btn('discard','Close','act')}</div>`:''
+ const history=historyFor===t.id,events=t.history||[]
+ const tab=(key,label,active)=>filterButton('thread:'+key,label,active,active?'chosen':'')
+ const tabs='<div class="flex writeTabs discussionTabs" role="group" aria-label="Discussion">'+
+  tab('comments',icon('message-square')+'Comments'+listCount(t.comments.length),!history)+
+  tab('history',icon('history')+'Edit history'+listCount(events.length),history)+'</div>'
+ const timeline=()=>events.map(h=>`<div class="event"><span>${icon('history')}</span><div><b>${esc(h.by)}</b> ${esc(h.message)} <small>· ${stampText(h.at?h:{date:h.day})}</small></div></div>`).join('')||'<small class="noEdits">No edits yet.</small>'
  const complete=t.s===1?btn('done',icon('check')+'Mark as completed','act'):''
  const composer=viewOnly?'':`<div class="entry compose">${face(me)}<form id="comment" class="box">
  <div class="flex writeTabs">${btn('write','Write','chosen')}${btn('preview','Preview')}<small class="push">${esc(me)}</small></div>
@@ -400,8 +432,8 @@ function detail(t){
  const opened=t.author?meta('user','Opened by',esc(t.author)+(t.opened?'<br><small>'+fmt(t.opened)+'</small>':'')):''
  const side=`<aside>${status}${meta('calendar-days','When',fmt(t.date)+(t.end?' – '+fmt(t.end)+'<br><small>'+duration(t.date,t.end)+'</small>':''))}${meta('map-pin','Location',esc(t.place||'Not set'))}${opened}</aside>`
  return `<div class="issue">
- <div class="flex wrap issueTitle"><h2>${esc(t.title)}</h2><div class="flex push threadActions">${viewOnly?'':btn('edit',icon('pencil')+'Edit','act')}${btn('copyDate',icon('link')+'Copy link','act')}</div></div>
- <div class="discussion"><div class="thread">${list.join('')}${composer}</div>${side}</div></div>`
+ <div class="flex wrap issueTitle"><h2>${esc(t.title)}</h2><div class="flex push threadActions">${viewOnly?'':btn('edit',icon('pencil')+'Edit details','act')}${btn('copyDate',icon('link')+'Copy link','act')}</div></div>
+ <div class="discussion"><div class="thread">${conflict}${postHTML(t,'origin')}${tabs}${history?timeline():t.comments.map((c,i)=>postHTML(c,String(i))).join('')+composer}</div>${side}</div></div>`
 }
 // Older comments have a day but no time.
 function stampText(c){
@@ -410,7 +442,7 @@ function stampText(c){
  if(store['datehub.format']==='iso')return key(when)+' '+when.toLocaleTimeString('en-GB',{timeStyle:'short'})
  return when.toLocaleString(locale(),{dateStyle:'medium',timeStyle:'short'})
 }
-const canDelete=c=>!viewOnly&&(role==='owner'||c.author===me)
+const canDelete=c=>!viewOnly&&(role==='owner'||mine(c))
 const onDay=k=>board.items.filter(t=>t.s&&t.date<=k&&finish(t)>=k).sort(compareDates)
 function editor(t){
  return `<div class="sheet"><h2>${t.id?'Edit date':'New date'}</h2><form class="box form" id="editor">
@@ -425,7 +457,7 @@ function editor(t){
  <div class="pairs"><label>Location<span class="decor">${icon('map-pin')}<input maxlength="${limits.place}" name="place" value="${esc(t.place)}" placeholder="Our favorite lookout"></span></label>
  <label>Coordinates (optional)<span class="decor">${icon('crosshair')}<input name="coords" maxlength="${limits.coords}" value="${esc(t.coords)}" placeholder="Latitude, longitude"></span></label></div>
 
- <label>Description<textarea maxlength="${limits.desc}" rows="4" name="desc" placeholder="Add plans, links, or notes…">${esc(t.desc)}</textarea></label>
+ ${t.id?'':`<label>Description<textarea maxlength="${limits.desc}" rows="4" name="desc" placeholder="Add plans, links, or notes…">${esc(t.desc)}</textarea></label>`}
  <footer class="flex">${t.id?btn('delete','Delete','danger'):''}${btn(t.id?'detail':back,'Cancel','act push')}<button class="primary">${t.id?'Save changes':'Create date'}</button></footer></form></div>`
 }
 function scheduleFields(){
@@ -622,6 +654,7 @@ function render(push=false){
  map?.remove();map=null
  picker=-1
  if(page==='detail'&&!current()){page='dates';say('This date is no longer available.')}
+ if(page!=='detail'||selected!==threadId){historyFor=expanded=undefined;threadId=selected}
  syncRoute(push)
  lastHash=location.hash
  app.innerHTML=header(true)+`
@@ -966,9 +999,27 @@ document.addEventListener('click',async e=>{
  if(k==='delete'&&confirm('Delete this date and its comments?'))change(d=>d.items=d.items.filter(t=>t.id!==selected),()=>{page=back;scrollTo(0,0)})
  if(k==='done'&&current()?.s===1){if(finish(current())>today&&!confirm('Mark this date completed today instead of on its future date?'))return;change((d,t)=>{t.s=2;if(t.date>today)t.date=today;if(t.end>=today)t.end=t.date===today?'':today;record(t,'marked this completed for '+defaultRange(t),me)})}
 
+ if(k==='thread'){
+  historyFor=n==='history'?selected:undefined
+  render();$('[data-key="thread:'+n+'"]').focus({preventScroll:true})
+ }
+ if(k==='versions'){
+  expanded=expanded===n?undefined:n
+  render();$('[data-key="versions:'+n+'"]').focus({preventScroll:true})
+ }
+ if(k==='revise'){
+  const p=postAt(current(),n),old=edits.get(selected)
+  if(!canRevise(p,n))return
+  if(old&&old.text!==old.original&&!confirm('Discard your unsaved edit?'))return
+  const text=n==='origin'?p.desc:p.msg
+  edits.set(selected,{index:n,text,original:text,key:postKey(p,n)})
+  expanded=undefined
+  render();$('#revise textarea').focus()
+ }
+ if(k==='discard'){edits.delete(selected);render()}
  if(k==='uncomment'&&canDelete(current().comments[n])&&confirm('Delete this comment?'))change((d,t)=>{
   t.comments.splice(n,1)
-  // Keep history entries beside the comments they followed.
+  // Preserve comment offsets for older clients.
   for(const h of t.history||[])if(h.after>n)h.after--
  })
  if(k==='pick'){
@@ -977,24 +1028,29 @@ document.addEventListener('click',async e=>{
  if(picker!==-1)$('#choices'+n).innerHTML=emoji.map((x,i)=>btn('react:'+n+':'+i,x)).join('')
  }
  if(k==='write'||k==='preview'){
- const preview=k==='preview',field=$('[name=msg]')
- field.hidden=preview;$('#preview').hidden=!preview
- $('#preview').innerHTML=preview?md.render(field.value||'_Nothing to preview_'):''
- document.querySelectorAll('.writeTabs button').forEach(el=>el.classList.toggle('chosen',el===b))
+ const form=b.form,preview=k==='preview',field=form.querySelector('textarea'),output=form.querySelector('.prose')
+ field.hidden=preview;output.hidden=!preview
+ output.innerHTML=preview?md.render(field.value||'_Nothing to preview_'):''
+ form.querySelectorAll('.writeTabs button').forEach(el=>el.classList.toggle('chosen',el===b))
  if(!preview)field.focus()
  }
  if(k==='react'){
- const preview=$('[name=msg]').hidden
+ const preview=$('[name=msg]')?.hidden
  change((d,t)=>{
  const post=n==='origin'?t:t.comments[n]
  const bucket=post.reactions??={}
  const a=bucket[emoji[r]]??=[]
  a.includes(me)?a.splice(a.indexOf(me),1):a.push(me)
  })
- if(preview)$('[data-key=preview]').click()
+ if(preview)$('#comment [data-key=preview]').click()
  }
 })
 document.addEventListener('input',e=>{
+ if(e.target.name==='revision'){
+  const edit=edits.get(selected)
+  edit.text=e.target.value
+  $('#revise .primary').disabled=edit.text.trim()===edit.original||edit.index!=='origin'&&!edit.text.trim()
+ }
  if(e.target.name==='msg'){drafts.set(selected,e.target.value);$('#comment .primary').disabled=!e.target.value.trim()}
  if(e.target.matches('.search')){query=e.target.value;listView.page=1;refreshList()}
  if(e.target.matches('#multi'))scheduleFields()
@@ -1050,6 +1106,14 @@ document.addEventListener('submit',async e=>{
   say('Preferences saved on this device.')
  }
  break
+ case 'revise':{
+  const id=selected,edit=edits.get(id)
+  if(!edit||edit.original===a.revision||edit.index!=='origin'&&!a.revision)return
+  if(!matchesEdit(current(),edit))return say('This post changed. Copy your text, cancel and edit again.')
+  change((d,t)=>reviseText(postAt(t,edit.index),a.revision,me),
+   ()=>edits.delete(id),()=>{if(!edits.has(id))edits.set(id,edit)})
+  break
+ }
  case 'comment':
  if(a.msg){
   const id=selected
@@ -1103,7 +1167,7 @@ let pending=null
 function reset(){
  stopSharing();cloud.stop()
  pending=null;board=null;rev=0;session++;role='';viewOnly=true
- page=back='home';selected=draft=undefined;drafts.clear();clearList()
+ page=back='home';selected=draft=undefined;drafts.clear();edits.clear();historyFor=expanded=undefined;clearList()
  linked.day='';linked.id=null;linked.expanded=false;onlyScheduled=false
  toast.textContent=''
 }
@@ -1134,6 +1198,7 @@ function receive(data){
  const initial=!board
  const changedRole=role!==data.role
  role=data.role;viewOnly=role==='viewer'
+ if(viewOnly)edits.clear()
  if(!initial&&changedRole){
   pending=null;modal.close();if(page==='editor')readRoute();draft=undefined
   if(rev>=data.rev){render();return}
@@ -1143,16 +1208,19 @@ function receive(data){
  pending=data
  return
  }
- const msg=$('[name=msg]')
- const previewing=msg?.hidden,writing=msg&&document.activeElement===msg
+ const msg=document.activeElement?.matches('#revise textarea,#comment textarea')?document.activeElement:null
+ const previewing=[...app.querySelectorAll('#comment textarea[hidden],#revise textarea[hidden]')].map(field=>field.form.id)
  const start=msg?.selectionStart,end=msg?.selectionEnd
  const focusedSearch=document.activeElement?.matches('.search')
  const pos=$('.search')?.selectionStart
  board=data.board;rev=data.rev
  if(initial)readRoute()
  render()
- if(previewing)$('[data-key=preview]')?.click()
- if(writing&&$('[name=msg]')){$('[name=msg]').focus({preventScroll:true});$('[name=msg]').setSelectionRange(start,end)}
+ for(const id of previewing)$('#'+id+' [data-key=preview]')?.click()
+ if(msg){
+  const field=$('[name='+msg.name+']')
+  field?.focus({preventScroll:true});field?.setSelectionRange(start,end)
+ }
  if(focusedSearch&&$('.search')){$('.search').focus({preventScroll:true});$('.search').setSelectionRange(pos,pos)}
  }catch(err){failed(err)}
 }
