@@ -132,6 +132,19 @@ test('an assistant reads and changes dates with the access of its user', async (
   assert.deepEqual(saved.comments, comments)
   assert.equal(saved.date, '2030-01-10')
 
+  // The pin and location can come from a code and a link.
+  const pinned = await mine.call('edit_date', {
+    id: added.id, emoji: ':ramen:', maps_link: 'https://www.google.com/maps/place/Ueno+Zoo/@35.7,139.7,17z',
+  })
+  assert.equal(pinned.emoji, '🍜')
+  assert.equal(pinned.place, 'Ueno Zoo')
+  assert.equal(pinned.coordinates, '35.7, 139.7')
+  assert.match(pinned.note, /approximate/)
+  assert.deepEqual(pinned.history.slice(-2).map(h => h.change), ['updated the location', 'changed the map pin to 🍜'])
+  assert.equal((await getDocFromServer(stored)).data().emoji, '🍜')
+  assert.equal((await mine.call('list_dates')).dates.find(t => t.id === added.id).emoji, '🍜')
+  assert.match((await mine.call('edit_date', { id: added.id, emoji: 'noodles' })).error, /one emoji/)
+
   // Repeating an edit changes nothing.
   const { rev } = (await getDocFromServer(meta)).data()
   await mine.call('edit_date', { id: added.id, date: '2030-01-10' })

@@ -14,6 +14,8 @@ const fields = {
   end_date: z.union([day, z.literal('')]).describe('Last day of a date that takes several days. Empty for a single day.'),
   place: z.string().max(limits.place),
   coordinates: z.string().max(limits.coords).describe('"latitude, longitude" for the map. Only when you are sure of them.'),
+  maps_link: z.string().min(1).max(4000).describe('A full Google Maps link from the user. Fills in place and coordinates, unless you give those too. The link is not saved. Short maps.app.goo.gl links do not work.'),
+  emoji: z.string().max(80).describe('The map pin: one emoji, or a Slack code such as ":ramen:". Empty for the default pin.'),
   description: z.string().max(limits.desc).describe('Markdown'),
 }
 const optional = Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v.optional()]))

@@ -23,8 +23,18 @@ describe('changing a date', () => {
     })
   })
 
-  it('keeps the emoji of the map pin', () => {
+  it('reads emoji codes and keeps the emoji when it is left out', () => {
+    expect(applyChanges(idea, { emoji: ':ramen:' }, TODAY).emoji).toBe('🍜')
+    expect(applyChanges(idea, { emoji: '🎡' }, TODAY).emoji).toBe('🎡')
     expect(applyChanges({ ...idea, emoji: '🎡' }, { title: 'Fair' }, TODAY).emoji).toBe('🎡')
+    expect(applyChanges({ ...idea, emoji: '🎡' }, { emoji: '' }, TODAY).emoji).toBe('')
+  })
+
+  it('fills in the location from a Google Maps link unless it is given', () => {
+    const maps_link = 'https://www.google.com/maps/place/Ueno+Zoo/@35.7,139.7,17z/data=!8m2!3d35.71!4d139.77'
+    expect(applyChanges(idea, { maps_link }, TODAY)).toMatchObject({ place: 'Ueno Zoo', coords: '35.71, 139.77' })
+    expect(applyChanges(idea, { maps_link, place: 'Zoo', coordinates: '1, 2' }, TODAY)).toMatchObject({ place: 'Zoo', coords: '1, 2' })
+    expect(applyChanges(idea, { maps_link: 'https://www.google.com/maps/@35.7,139.7,17z' }, TODAY)).toMatchObject({ place: 'Park', coords: '35.7, 139.7' })
   })
 
   it('keeps the length of a trip when it moves', () => {
@@ -41,6 +51,9 @@ describe('changing a date', () => {
     [trip, { status: 'completed' }, /today or earlier/],
     [idea, { title: '  ' }, /needs a title/],
     [idea, { coordinates: '200,10' }, /latitude/],
+    [idea, { emoji: ':nothing_here:' }, /one emoji/],
+    [idea, { maps_link: 'https://maps.app.goo.gl/abc' }, /full link/],
+    [idea, { maps_link: 'https://example.com/' }, /no location/],
   ])('rejects %#', (date, input, message) => {
     expect(() => applyChanges(date, input, TODAY)).toThrow(message)
   })

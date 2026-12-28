@@ -3,13 +3,29 @@ import { deleteApp, initializeServerApp } from 'firebase/app'
 import { connectAuthEmulator, inMemoryPersistence, initializeAuth } from 'firebase/auth'
 import { collection, connectFirestoreEmulator, doc, documentId, getDocs, getFirestore, query, runTransaction, setLogLevel, where } from 'firebase/firestore/lite'
 import { valid } from '../src/backup.js'
-import { addDate, compareDates, finish, key, nights, point, recordEdit, shiftDay, states, toDay } from '../src/dates.js'
+import { addDate, compareDates, finish, key, mapLink, nights, point, recordEdit, shiftDay, states, toDay } from '../src/dates.js'
+import { readEmoji } from '../src/emoji.js'
 import { readBoard, saveBoard } from '../src/store.js'
 
 export const STATUSES = states.map(s => s.toLowerCase())
 
 // Firebase logs whole requests when they fail, and those contain people's dates.
 setLogLevel('silent')
+
+/** Reads a Google Maps link, or explains to the assistant why it can't be used. */
+function readLink(link) {
+  if (!link) return {}
+  const found = mapLink(link)
+  if (found?.short) throw new Error('Short Google Maps links hide the location. Ask for the full link from the address bar, or give place and coordinates.')
+  if (!found) throw new Error('maps_link has no location. Use the full link of a place in Google Maps, or give place and coordinates.')
+  return found
+}
+
+function pin(text) {
+  const emoji = readEmoji(text)
+  if (text.trim() && !emoji) throw new Error('emoji must be one emoji, or a Slack code such as ":ramen:".')
+  return emoji
+}
 
 /** Works out the stored fields after a change, with the same limits as the app's form. */
 export function applyChanges(date, input, today = key(new Date())) {
@@ -20,16 +36,17 @@ export function applyChanges(date, input, today = key(new Date())) {
     }
   }
   const s = input.status ? STATUSES.indexOf(input.status) : input.date && date.s === 0 ? 1 : date.s
+  const link = readLink(input.maps_link)
   const next = {
     title: (input.title ?? date.title).trim(),
     s,
     date: '',
     end: '',
-    place: (input.place ?? date.place).trim(),
-    coords: (input.coordinates ?? date.coords).trim(),
+    place: (input.place ?? (link.place || date.place)).trim(),
+    coords: (input.coordinates ?? link.coords ?? date.coords).trim(),
     desc: (input.description ?? date.desc).trim(),
     labels: date.labels,
-    emoji: date.emoji || '',
+    emoji: input.emoji === undefined ? date.emoji || '' : pin(input.emoji),
   }
   if (!next.title) throw new Error('A date needs a title.')
   if (next.coords && !point(next.coords)) throw new Error('coordinates must be "latitude, longitude", such as "35.67, 139.69".')
@@ -56,6 +73,7 @@ const summary = t => ({
   ...(t.date && { date: t.date }),
   ...(t.end && { end_date: t.end }),
   ...(t.place && { place: t.place }),
+  ...(t.emoji && { emoji: t.emoji }),
 })
 
 const details = t => ({
@@ -67,6 +85,11 @@ const details = t => ({
   comments: t.comments.map(c => ({ by: c.author, at: c.at || c.date, text: c.msg })),
   history: (t.history || []).map(h => ({ by: h.by, on: h.day, change: h.message })),
 })
+
+// Some links hold only the center of the map view.
+const approximate = input => input.maps_link && input.coordinates === undefined && !mapLink(input.maps_link).exact
+  ? { note: 'The coordinates are approximate, because the link has no exact pin. Tell the user.' }
+  : {}
 
 export function filterDates(items, { status, from, to, search } = {}) {
   const words = (search ?? '').toLowerCase().split(/\s+/).filter(Boolean)
@@ -165,21 +188,23 @@ export async function openPlanner(settings, idToken) {
     async get(id) {
       return details(find((await read([id])).board, id))
     },
-    add(input) {
+    async add(input) {
       // Reads everything, so a wrong counter can't make the new date replace an existing one.
-      return change(undefined, board => {
+      const added = await change(undefined, board => {
         const blank = { title: '', s: 0, date: '', place: '', coords: '', desc: '', labels: '' }
         return { date: find(board, addDate(board, applyChanges(blank, input), me)) }
       })
+      return { ...added, ...approximate(input) }
     },
-    edit(id, input) {
-      return change([id], board => {
+    async edit(id, input) {
+      const edited = await change([id], board => {
         const date = find(board, id)
         const next = applyChanges(date, input)
         if (Object.keys(next).every(k => (date[k] || '') === (next[k] || ''))) return { date, unchanged: true }
         recordEdit(date, next, me)
         return { date: Object.assign(date, next) }
       })
+      return { ...edited, ...approximate(input) }
     },
   }
 }
