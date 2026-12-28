@@ -41,7 +41,7 @@ describe('dates and comments', () => {
   const row = (id, title, date, extra) => ({
     id, title, date, s: date ? 1 : 0, place: '', coords: '', labels: '', desc: '', author: 'Owner', comments: [], ...extra,
   })
-  const board = items => ({ name: 'Plans', next: 10, items, catalog: [] })
+  const board = items => ({ name: 'Plans', next: Math.max(10, ...items.map(t => t.id + 1)), items, catalog: [] })
   let app, receive, save
 
   async function open(items, role = 'owner', displayName = 'Owner', url) {
@@ -483,6 +483,33 @@ describe('dates and comments', () => {
     expect(app.querySelector('select')).toBeNull()
     click('open:2')
     expect(app.querySelector('h2').textContent).toBe('Later')
+  })
+
+  it('pages sorted results, remembers the page and restarts for a search or filter', async () => {
+    const items = Array.from({ length: 23 }, (_, i) => row(i + 1, 'Idea ' + (i + 1), ''))
+    await open(items)
+    expect(titles()).toHaveLength(10)
+    expect(titles()[0]).toBe('Idea 23')
+    const step = name => app.querySelector('.pagination [aria-label="' + name + ' page"]')
+    expect(step('Previous').disabled).toBe(true)
+    step('Next').click()
+    expect(titles()[0]).toBe('Idea 13')
+    click('open:13')
+    click('dates')
+    expect(titles()[0]).toBe('Idea 13')
+    click('listPage:3')
+    expect(titles()).toEqual(['Idea 3', 'Idea 2', 'Idea 1'])
+    expect(step('Next').disabled).toBe(true)
+    receive({ board: board(items.slice(0, 20)), rev: 2, role: 'owner' })
+    expect(titles()[0]).toBe('Idea 10')
+    click('filter:1')
+    expect(titles()[0]).toBe('Idea 20')
+    step('Next').click()
+    const field = app.querySelector('.search')
+    field.value = 'Idea 20'
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    expect(titles()).toEqual(['Idea 20'])
+    expect(app.querySelector('.pagination')).toBeNull()
   })
 
   it('shows a comment with its time before the save finishes', async () => {
