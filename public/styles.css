@@ -150,6 +150,10 @@ dialog::backdrop{background:#42232c55}
 .datehub #editor :is(input:not([type=checkbox]),.decor,.segments button){height:44px;font-weight:400;min-width:0}
 .datehub .nameRow{display:grid;grid-template-columns:minmax(0,1fr) 130px;gap:14px}
 @container(max-width:510px){.datehub .nameRow{grid-template-columns:minmax(0,1fr) 96px;gap:10px}}
+.datehub #mapLinkHelp{font-weight:400}
+.datehub .mapLinkRow{display:flex;gap:8px}
+.datehub .mapLinkRow .decor{flex:1}
+.datehub .mapLinkRow button{height:44px;flex:none}
 .datehub .segments{display:flex}
 .datehub #editor .segments button{flex:1;justify-content:center;gap:6px;border:1px solid var(--line);font-weight:600;font-size:13px;background:var(--paper)}
 .datehub .segments button+button{margin-left:-1px}

@@ -20,6 +20,7 @@ small group. The site itself is static, so you can host it anywhere.
 - Light and dark maps with wheel and pinch zoom. Zoom in for stations, landmarks, parks and places to eat.
 - An emoji of your choice for each date's map pin
 - Show all pinned dates on the map, or only the scheduled ones
+- Fill in a date's location and coordinates from a full Google Maps link
 - Comments (Markdown) and emoji reactions
 - Sharing by invitation, as viewer or editor
 - Optional [MCP server](docs/MCP.md) for AI assistants to find, read, add and edit dates with your permissions

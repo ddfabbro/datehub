@@ -27,6 +27,29 @@ export function point(s){
  const [lat,lng]=parts.map(Number)
  if(Math.abs(lat)<=90&&Math.abs(lng)<=180)return [lng,lat]
 }
+// Reads the place name and coordinates in a full Google Maps link.
+// Short links hold neither, and browsers may not follow them for us.
+export function mapLink(s){
+ let url
+ try{url=new URL(s.trim())}catch{return}
+ const host=url.hostname
+ if(host==='maps.app.goo.gl'||host==='goo.gl'&&url.pathname.startsWith('/maps'))return {short:true}
+ if(!/^(www\.|maps\.)?google\.(com|[a-z]{2}|com?\.[a-z]{2})$/.test(host)||!host.startsWith('maps.')&&!/^\/maps(\/|$)/.test(url.pathname))return
+ if(/^\/maps\/dir(\/|$)/.test(url.pathname))return
+ let path
+ try{path=decodeURIComponent(url.pathname.replaceAll('+',' '))}catch{return}
+ const spot=url.pathname.match(/\/(?:place|search)\/([^/@][^/]*)/)?.[1]
+ const text=(spot?decodeURIComponent(spot.replaceAll('+',' ')):url.searchParams.get('query')||url.searchParams.get('q')||'').trim()
+ // A link can list several places. !8m2 marks the selected one.
+ const pin=path.match(/!8m2!3d(-?[\d.]+)!4d(-?[\d.]+)/)||[...path.matchAll(/!3d(-?[\d.]+)!4d(-?[\d.]+)/g)].at(-1)
+ const view=path.match(/\/@(-?[\d.]+),(-?[\d.]+)/)
+ const exact=point(pin?.slice(1).join(','))||point(text)
+ const found=exact||point(view?.slice(1).join(','))||point(url.searchParams.get('ll'))
+ if(!found)return
+ // Dropped pins are named after their coordinates.
+ const named=text&&!point(text)&&!/^\d+°/.test(text)
+ return {place:named?text.slice(0,limits.place).trim():'',coords:found[1]+', '+found[0],exact:!!exact}
+}
 // One emoji, including flags, keycaps, skin tones and joined emoji such as families.
 const pictograph='\\p{Extended_Pictographic}(?:\\uFE0F|\\p{Emoji_Modifier})?[\\u{E0020}-\\u{E007F}]*'
 const oneEmoji=new RegExp('^(?:\\p{Regional_Indicator}{2}|[0-9#*]\\uFE0F?\\u20E3|'+pictograph+'(?:\\u200D'+pictograph+')*)$','u')
