@@ -84,12 +84,12 @@ The browser applies the MapLibre style in `src/map-style.js` to OpenFreeMap
 vector tiles. Both themes use the same source. Labels and points of interest
 depend on the zoom level and available features. Planner pins remain separate
 DOM markers above the basemap. Each date can store its pin in the optional
-`emoji` field. The form turns codes such as `:ramen:` into emoji
+`emoji` field. The form and the MCP server turn codes such as `:ramen:` into emoji
 with Slack's codes from `emojibase-data`, through `src/emoji.js`. Without an emoji,
 the app picks one from the labels or uses a heart.
 Captions that would cover another pin or caption are hidden until you zoom in.
 
-The editor can fill in the location from a full Google Maps link. `mapLink()` in
+The editor and the MCP server can fill in the location from a full Google Maps link. `mapLink()` in
 `src/dates.js` reads the name and coordinates from the link text, without a
 request to Google, and the link isn't saved. Short `maps.app.goo.gl` links don't
 contain the location, and the browser can't read where they lead.

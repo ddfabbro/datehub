@@ -30,7 +30,7 @@ Run `npm run build && npm test` after every change. Also run `npm run test:rules
 - `src/backup.js`: shared dashboard validation. `tests/rules/restore.js` tests an import on demo-datehub. To test a real backup, set `DATEHUB_REHEARSAL_FILE` to its path, outside Git. It is only loaded into the emulators.
 - `src/dates.js` and `src/store.js`: date logic and transactional saves shared by the app and the MCP server. Keep browser and Firebase imports out of them.
 - `mcp/`: online MCP server ([docs/MCP.md](docs/MCP.md)). `oauth.js` signs in AI apps, `planner.js` reads and writes as the user, `server.js` defines the tools, `app.js` answers the requests and `main.js` starts it. It must not get tools that delete, share or change settings unless the user asks, or credentials that bypass `firestore.rules`. Never log tokens or dates.
-- `src/emoji.js`: turns codes such as `:ramen:` into emoji for the date form. Keep browser and Firebase imports out of it.
+- `src/emoji.js`: turns codes such as `:ramen:` into emoji for the date form and the MCP server. Keep browser and Firebase imports out of it.
 - `src/map-style.js`: MapLibre colors, roads, labels and points of interest for both themes, using OpenFreeMap vector tiles.
 - `src/app.js`: UI, account state, navigation, rendering. It imports Lucide, markdown-it, MapLibre GL JS and the MapLibre stylesheet from npm.
 - `public/index.html`: page shell with relative links to the generated bundles and app styles.

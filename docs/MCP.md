@@ -9,6 +9,8 @@ The MCP server lets an assistant, such as Claude or Codex, read your planner, ad
 | `add_date`   | Adds an idea or a scheduled date                          |
 | `edit_date`  | Changes the fields you ask for                            |
 
+The assistant can set the same fields as the date form, including the emoji on the map (an emoji or a code such as `:ramen:`) and a full Google Maps link, which fills in the location. Short `maps.app.goo.gl` links don't work.
+
 It has no tool to delete dates, comment, share the planner or change settings, and asks assistants not to do that another way. An assistant that can control your browser or computer could still try, so read what it asks you to approve. The dates it reads are sent to the assistant you use.
 
 ## Connect your assistant
