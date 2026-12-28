@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0
+
+- Give each date its own emoji on the map. Type a code such as `:ramen:` next to the name, or paste an emoji. Dates without one get an emoji from their labels, or a heart.
+- See the date and name below each pin.
+- Switch the map between all dates and only the scheduled ones.
+- Paste a full Google Maps link to fill in a date's location and coordinates. The link isn't saved.
+- Let your AI app set the emoji and use Google Maps links too, if you use the MCP server.
+- Get a taller map when you expand it.
+
 ## 0.3.1
 
 - Pinch on a phone to zoom only the map. The rest of the app stays in place.
