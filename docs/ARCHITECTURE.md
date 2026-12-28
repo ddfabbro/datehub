@@ -89,6 +89,11 @@ with Slack's codes from `emojibase-data`, through `src/emoji.js`. Without an emo
 the app picks one from the labels or uses a heart.
 Captions that would cover another pin or caption are hidden until you zoom in.
 
+The editor can fill in the location from a full Google Maps link. `mapLink()` in
+`src/dates.js` reads the name and coordinates from the link text, without a
+request to Google, and the link isn't saved. Short `maps.app.goo.gl` links don't
+contain the location, and the browser can't read where they lead.
+
 ## Security rules
 
 The app runs only on the domains listed at build time (`DATEHUB_DOMAINS`, or the

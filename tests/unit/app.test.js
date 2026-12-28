@@ -172,6 +172,35 @@ describe('dates and comments', () => {
     }
   })
 
+  it('fills in the location from a Google Maps link', async () => {
+    await open([row(1, 'Picnic', '2026-01-10', { place: 'Old', coords: '1, 2' })])
+    click('open:1')
+    click('edit')
+    const { place, coords } = app.querySelector('#editor').elements
+    const help = () => app.querySelector('#mapLinkHelp').textContent
+    const paste = link => {
+      const field = app.querySelector('#mapLink')
+      field.value = link
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    const fill = () => app.querySelector('#mapLinkFill').click()
+    fill()
+    expect(help()).toBe('Paste a Google Maps link first.')
+    paste('https://maps.app.goo.gl/abc')
+    fill()
+    expect(help()).toContain('Short links hide the location.')
+    expect([place.value, coords.value]).toEqual(['Old', '1, 2'])
+    paste('https://www.google.com/maps/place/Example+Park/@10,20,17z/data=!8m2!3d10.5!4d20.5')
+    expect([place.value, coords.value]).toEqual(['Old', '1, 2'])
+    fill()
+    expect([place.value, coords.value]).toEqual(['Example Park', '10.5, 20.5'])
+    app.querySelector('#editor').requestSubmit()
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
+    const saved = save.mock.calls[0][1].items[0]
+    expect(saved).toMatchObject({ place: 'Example Park', coords: '10.5, 20.5' })
+    expect(JSON.stringify(saved)).not.toContain('google')
+  })
+
   it('blocks page zoom while keeping scrolling and passing pinches to the map', async () => {
     await open([])
     click('home')

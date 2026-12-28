@@ -6,7 +6,7 @@ import {mapStyle} from './map-style.js'
 import {version} from '../package.json'
 import { valid } from './backup.js'
 import * as cloud from './cloud.js'
-import {states,limits,pad,key,fmt as defaultDate,toDay,shiftDay,finish,duration,rangeText as defaultRange,compareDates,point,record,recordEdit,addDate} from './dates.js'
+import {states,limits,pad,key,fmt as defaultDate,toDay,shiftDay,finish,duration,rangeText as defaultRange,compareDates,point,mapLink,record,recordEdit,addDate} from './dates.js'
 import {finishCode,readEmoji} from './emoji.js'
 // Pinch zooms the map only. Safari ignores touch-action for page zoom, so cancel it here too.
 // MapLibre still receives these events. Single-finger scrolling stays available.
@@ -397,6 +397,7 @@ function editor(t){
  <div class="timing"><div class="flex"><label class="multi"><input id="multi" type="checkbox" ${(t.multi??t.end)?'checked':''}>Multi-day</label><span class="push" id="duration" aria-live="polite"></span></div>
  <div class="pairs"><div class="dateField"><span id="startLabel">Date</span><input type="hidden" name="date" value="${esc(t.date)}"><button type="button" id="dateButton" aria-haspopup="dialog" aria-labelledby="startLabel dateValue">${icon('calendar-days')}<span id="dateValue"></span>${icon('chevron-down')}</button></div>
  <div class="dateField" id="endField"><span id="endLabel">End date</span><input type="hidden" name="end" value="${esc(t.end)}"><button type="button" id="endButton" aria-haspopup="dialog" aria-labelledby="endLabel endValue">${icon('calendar-days')}<span id="endValue"></span>${icon('chevron-down')}</button></div></div></div>
+ <div class="statusGroup"><label for="mapLink">Google Maps link (optional)</label><div class="mapLinkRow"><span class="decor">${icon('link')}<input id="mapLink" type="url" placeholder="Paste a full link" autocomplete="off" aria-describedby="mapLinkHelp"></span><button type="button" class="act" id="mapLinkFill">Fill in</button></div><small id="mapLinkHelp" aria-live="polite">${mapLinkHint}</small></div>
  <div class="pairs"><label>Location<span class="decor">${icon('map-pin')}<input maxlength="${limits.place}" name="place" value="${esc(t.place)}" placeholder="Our favorite lookout"></span></label>
  <label>Coordinates (optional)<span class="decor">${icon('crosshair')}<input name="coords" maxlength="${limits.coords}" value="${esc(t.coords)}" placeholder="Latitude, longitude"></span></label></div>
 
@@ -418,9 +419,25 @@ function scheduleFields(){
  }
  $('#duration').textContent=multi?duration(date.value,end.value):''
 }
+const mapLinkHint='Fills in the location and coordinates below.'
+// Fills the location fields. The link itself isn't saved.
+function readMapLink(){
+ const text=$('#mapLink').value.trim(),found=mapLink(text),{place,coords}=$('#editor').elements
+ let help='Paste a Google Maps link first.'
+ if(found?.coords){
+  coords.value=found.coords
+  if(found.place)place.value=found.place
+  help=(found.place?'Location and coordinates filled in.':'Coordinates filled in. This link has no place name.')+(found.exact?'':' The coordinates are approximate.')
+ }else if(found?.short)help='Short links hide the location. Open it in a browser, then copy the full link from the address bar.'
+ else if(text)help='No location found. Open the place in Google Maps and copy the full link from the address bar.'
+ $('#mapLinkHelp').textContent=help
+}
 function setupEditor(){
  scheduleFields()
  $('#emojiCode').onfocus=e=>e.target.select()
+ $('#mapLinkFill').onclick=readMapLink
+ $('#mapLink').oninput=()=>$('#mapLinkHelp').textContent=mapLinkHint
+ $('#mapLink').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();readMapLink()}}
  $('#dateButton').onclick=()=>chooseDate('date')
  $('#endButton').onclick=()=>chooseDate('end')
 }
